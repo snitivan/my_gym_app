@@ -168,6 +168,16 @@ class GymRepository {
     ];
   }
 
+  /// Упражнения, по которым есть фактические записи (для экрана рекордов).
+  Future<List<String>> loggedExerciseIds() async {
+    final query = db.selectOnly(db.setLogs)
+      ..addColumns([db.setLogs.exerciseId])
+      ..where(db.setLogs.weight.isNotNull())
+      ..groupBy([db.setLogs.exerciseId]);
+    final rows = await query.get();
+    return [for (final row in rows) row.read(db.setLogs.exerciseId)!];
+  }
+
   Future<String?> setting(String key) async {
     final row = await (db.select(db.settings)
           ..where((t) => t.key.equals(key)))

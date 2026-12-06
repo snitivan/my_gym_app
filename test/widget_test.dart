@@ -21,7 +21,13 @@ void main() {
   testWidgets('экран программ показывает пресеты этапов', (tester) async {
     await pumpApp(tester);
 
-    expect(find.text('Программы'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.text('Программы'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Создать из пресета'), findsOneWidget);
     expect(find.textContaining('Этап 1'), findsOneWidget);
     expect(find.textContaining('Этап 2'), findsOneWidget);

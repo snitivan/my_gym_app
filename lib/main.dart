@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'ui/programs_screen.dart';
+import 'ui/home_screen.dart';
 
 void main() {
   runApp(const ProviderScope(child: GymApp()));
@@ -16,7 +16,7 @@ class GymApp extends StatelessWidget {
       title: 'Мои тренировки',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
-      home: const ProgramsScreen(),
+      home: const HomeScreen(),
     );
   }
 }

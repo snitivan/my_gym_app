@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/presets.dart';
 import '../core/program.dart';
@@ -10,6 +10,31 @@ import 'providers.dart';
 
 class ProgramsScreen extends ConsumerWidget {
   const ProgramsScreen({super.key});
+
+  Future<void> _confirmDelete(
+      BuildContext context, WidgetRef ref, Program program) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Удалить «${program.name}»?'),
+        content: const Text(
+            'Программа и её версии будут удалены. Журнал тренировок останется.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await ref.read(repositoryProvider).deleteProgram(program.id);
+    ref.invalidate(programsProvider);
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -48,11 +73,31 @@ class ProgramsScreen extends ConsumerWidget {
                   child: ListTile(
                     title: Text(program.name),
                     subtitle: Text(
-                        '${program.weeks} нед. • ${program.days.length} дн./нед'),
-                    trailing: const Icon(Icons.chevron_right),
+                        '${program.weeks} нед. • ${program.days.length} дн./нед'
+                        '${program.daysPerWeek != null ? ' • тренируется ${program.daysPerWeek}' : ''}'),
                     onTap: () => Navigator.of(context).push(MaterialPageRoute(
                       builder: (_) => ProgramScreen(program: program),
                     )),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Редактор / комбинатор',
+                          icon: const Icon(Icons.edit),
+                          onPressed: () =>
+                              Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) =>
+                                ProgramEditorScreen(program: program),
+                          )),
+                        ),
+                        IconButton(
+                          tooltip: 'Удалить программу',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () =>
+                              _confirmDelete(context, ref, program),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               const SizedBox(height: 24),
@@ -65,10 +110,28 @@ class ProgramsScreen extends ConsumerWidget {
                 child: ListTile(
                   title: Text(preset.name),
                   subtitle: Text(preset.description),
-                  trailing: const Icon(Icons.add),
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => AnchorSetupScreen(preset: preset),
                   )),
+                  trailing: IconButton(
+                    tooltip: 'Редактировать пресет под себя',
+                    icon: const Icon(Icons.edit),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ProgramEditorScreen(
+                          program: Program(
+                            id:
+                                'custom-${DateTime.now().millisecondsSinceEpoch}',
+                            name: preset.name,
+                            weeks: preset.weeks,
+                            restDaysAfter: preset.restDaysAfter,
+                            description: preset.description,
+                            days: preset.days,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
           ],
