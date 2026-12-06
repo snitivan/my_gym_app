@@ -1,30 +1,57 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter_test/flutter_test.dart';
+import 'package:drift/native.dart';
 import 'package:material_ui/material_ui.dart';
-
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:my_gym_app/data/database.dart';
 import 'package:my_gym_app/main.dart';
+import 'package:my_gym_app/ui/providers.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
-
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
+  Future<void> pumpApp(WidgetTester tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [databaseProvider.overrideWithValue(db)],
+      child: const GymApp(),
+    ));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+  }
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  testWidgets('экран программ показывает пресеты этапов', (tester) async {
+    await pumpApp(tester);
+
+    expect(find.text('Программы'), findsOneWidget);
+    expect(find.text('Создать из пресета'), findsOneWidget);
+    expect(find.textContaining('Этап 1'), findsOneWidget);
+    expect(find.textContaining('Этап 2'), findsOneWidget);
+    expect(find.textContaining('Этап 3'), findsOneWidget);
+  });
+
+  testWidgets('создание программы из пресета: якорь 85 даёт матрицу жима',
+      (tester) async {
+    await pumpApp(tester);
+
+    await tester.tap(find.textContaining('Этап 1'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await tester.enterText(find.widgetWithText(TextField, 'Жим лёжа'), '85');
+    await tester.tap(find.text('Создать программу'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.text('Этап 1 — базовый (2 дня/нед, 5×5)'),
+      ),
+      findsOneWidget,
+    );
+    // неделя 5: 68 / 77 / 85; 77 — ещё и рабочий вес недели 2, 85 — во многих неделях
+    expect(find.text('68'), findsOneWidget);
+    expect(find.text('77'), findsNWidgets(2));
+    expect(find.text('85'), findsWidgets);
   });
 }

@@ -1,0 +1,373 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/matrix.dart';
+import '../core/program.dart';
+import '../core/serialization.dart';
+import 'providers.dart';
+
+/// Экран программы: матрица весов по неделям, ввод якорей, правки ячеек,
+/// длина цикла, сохранение и история версий.
+class ProgramScreen extends ConsumerStatefulWidget {
+  const ProgramScreen({super.key, required this.program});
+
+  final Program program;
+
+  @override
+  ConsumerState<ProgramScreen> createState() => _ProgramScreenState();
+}
+
+class _ProgramScreenState extends ConsumerState<ProgramScreen> {
+  late Program _program;
+  bool _dirty = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _program = widget.program;
+  }
+
+  void _update(Program next) {
+    setState(() {
+      _program = next;
+      _dirty = true;
+    });
+  }
+
+  Program _withWeeks(int weeks) {
+    final p = _program;
+    return Program(
+      id: p.id,
+      name: p.name,
+      weeks: weeks,
+      restDaysAfter: p.restDaysAfter,
+      description: p.description,
+      days: p.days,
+    );
+  }
+
+  Program _mapSlots(
+      ExerciseSlot Function(int dayIndex, int slotIndex, ExerciseSlot slot) f) {
+    final p = _program;
+    return Program(
+      id: p.id,
+      name: p.name,
+      weeks: p.weeks,
+      restDaysAfter: p.restDaysAfter,
+      description: p.description,
+      days: [
+        for (var d = 0; d < p.days.length; d++)
+          ProgramDay(name: p.days[d].name, slots: [
+            for (var s = 0; s < p.days[d].slots.length; s++)
+              f(d, s, p.days[d].slots[s]),
+          ]),
+      ],
+    );
+  }
+
+  ExerciseSlot _copySlot(
+    ExerciseSlot slot, {
+    double? anchor,
+    bool clearAnchor = false,
+    MatrixOverrides? overrides,
+  }) =>
+      ExerciseSlot(
+        exercise: slot.exercise,
+        scheme: slot.scheme,
+        anchor: clearAnchor ? null : (anchor ?? slot.anchor),
+        overrides: overrides ?? slot.overrides,
+        percentOf: slot.percentOf,
+        note: slot.note,
+      );
+
+  void _setAnchor(String exerciseId, double? anchor) {
+    _update(_mapSlots((d, s, slot) =>
+        slot.exercise.id == exerciseId && slot.percentOf == null
+            ? _copySlot(slot, anchor: anchor, clearAnchor: anchor == null)
+            : slot));
+  }
+
+  void _setOverride(
+      int dayIndex, int slotIndex, int week, MatrixColumn column, double? weight) {
+    _update(_mapSlots((d, s, slot) {
+      if (d != dayIndex || s != slotIndex) return slot;
+      final overrides = Map<(int, MatrixColumn), double>.of(slot.overrides);
+      if (weight == null) {
+        overrides.remove((week, column));
+      } else {
+        overrides[(week, column)] = weight;
+      }
+      return _copySlot(slot, overrides: overrides);
+    }));
+  }
+
+  Future<void> _save() async {
+    await ref
+        .read(repositoryProvider)
+        .saveProgram(_program, versionLabel: 'правка');
+    ref.invalidate(programsProvider);
+    if (!mounted) return;
+    setState(() => _dirty = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Программа сохранена')),
+    );
+  }
+
+  Future<void> _showVersions() async {
+    final rows =
+        await ref.read(repositoryProvider).programVersionRows(_program.id);
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Версии программы'),
+        children: [
+          if (rows.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Пока нет сохранённых версий'),
+            ),
+          for (final row in rows)
+            SimpleDialogOption(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _update(decodeProgram(row.structureJson));
+              },
+              child: Text(
+                '${row.createdAt.toString().substring(0, 16)}'
+                '${row.label.isEmpty ? '' : ' • ${row.label}'}',
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<double?> _editNumber({
+    required String title,
+    required String label,
+    required String helper,
+    double? current,
+  }) async {
+    final controller = TextEditingController(text: _fmtNullable(current));
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType:
+              const TextInputType.numberWithOptions(decimal: true, signed: true),
+          decoration: InputDecoration(labelText: label, helperText: helper),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Сохранить'),
+          ),
+        ],
+      ),
+    );
+    final text = controller.text.trim().replaceAll(',', '.');
+    controller.dispose();
+    if (saved != true) return current;
+    if (text.isEmpty) return null;
+    return double.tryParse(text) ?? current;
+  }
+
+  Future<void> _editAnchor(Exercise exercise) async {
+    final current = _program.days
+        .expand((d) => d.slots)
+        .firstWhere((s) => s.exercise.id == exercise.id && s.percentOf == null)
+        .anchor;
+    final value = await _editNumber(
+      title: exercise.name,
+      label: 'Якорь: рабочий вес 5-й недели, кг',
+      helper: 'Пусто — убрать якорь',
+      current: current,
+    );
+    if (value != current) _setAnchor(exercise.id, value);
+  }
+
+  Future<void> _editCell(
+      int d, int s, int week, MatrixColumn column, double? current) async {
+    final slot = _program.days[d].slots[s];
+    final value = await _editNumber(
+      title: '${slot.exercise.name} • неделя $week',
+      label: 'Вес, кг',
+      helper: 'Пусто — сбросить правку к расчёту',
+      current: current,
+    );
+    if (value != current) _setOverride(d, s, week, column, value);
+  }
+
+  String _fmt(double v) =>
+      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
+
+  String _fmtNullable(double? v) => v == null ? '' : _fmt(v);
+
+  Widget _headerCell(String text) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        child: Text(text,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+      );
+
+  Widget _weightCell(
+      int d, int s, int week, MatrixColumn column, double? weight) {
+    final overridden =
+        _program.days[d].slots[s].overrides.containsKey((week, column));
+    return InkWell(
+      onTap: () => _editCell(d, s, week, column, weight),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        child: Text(
+          weight == null ? '—' : _fmt(weight),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontWeight: overridden ? FontWeight.bold : FontWeight.normal,
+            color: overridden ? Theme.of(context).colorScheme.primary : null,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSlot(int d, int s, List<List<List<SlotPrescription>>> resolved) {
+    final slot = _program.days[d].slots[s];
+    final computed = slot.scheme.matrix &&
+        (slot.anchor != null || slot.percentOf != null);
+    if (!computed) {
+      return Card(
+        child: ListTile(
+          title: Text(slot.exercise.name),
+          subtitle: Text(
+            '${slot.scheme.sets}×${slot.scheme.reps}'
+            '${slot.note != null ? ' • ${slot.note}' : ''}',
+          ),
+        ),
+      );
+    }
+    final reps = slot.scheme.reps;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(slot.exercise.name,
+                      style: Theme.of(context).textTheme.titleSmall),
+                ),
+                if (slot.percentOf == null)
+                  TextButton.icon(
+                    onPressed: () => _editAnchor(slot.exercise),
+                    icon: const Icon(Icons.edit, size: 16),
+                    label: Text(slot.anchor == null
+                        ? 'задать якорь'
+                        : 'якорь ${_fmt(slot.anchor!)}'),
+                  )
+                else
+                  Text(
+                    '${(slot.percentOf!.fraction * 100).round()}% от Пн',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+              ],
+            ),
+            if (slot.note != null)
+              Text(slot.note!, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Table(
+                defaultColumnWidth: const FixedColumnWidth(72),
+                border: TableBorder.all(
+                    color: Theme.of(context).colorScheme.outlineVariant),
+                children: [
+                  TableRow(children: [
+                    _headerCell('Неделя'),
+                    _headerCell('1×$reps'),
+                    _headerCell('1×$reps'),
+                    _headerCell('3×$reps'),
+                  ]),
+                  for (var w = 1; w <= _program.weeks; w++)
+                    TableRow(children: [
+                      _headerCell('$w'),
+                      _weightCell(d, s, w, MatrixColumn.warmup1,
+                          resolved[w - 1][d][s].weights[0]),
+                      _weightCell(d, s, w, MatrixColumn.warmup2,
+                          resolved[w - 1][d][s].weights[1]),
+                      _weightCell(d, s, w, MatrixColumn.work,
+                          resolved[w - 1][d][s].weights[2]),
+                    ]),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final resolved = [
+      for (var w = 1; w <= _program.weeks; w++) resolveWeek(_program, w),
+    ];
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_program.name),
+        actions: [
+          IconButton(
+            onPressed: _showVersions,
+            icon: const Icon(Icons.history),
+            tooltip: 'Версии программы',
+          ),
+          IconButton(
+            onPressed: _dirty ? _save : null,
+            icon: const Icon(Icons.save),
+            tooltip: 'Сохранить',
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Row(
+            children: [
+              Text('Недель: ${_program.weeks}'),
+              IconButton(
+                onPressed: _program.weeks > 5
+                    ? () => _update(_withWeeks(_program.weeks - 1))
+                    : null,
+                icon: const Icon(Icons.remove_circle_outline),
+              ),
+              IconButton(
+                onPressed: _program.weeks < 26
+                    ? () => _update(_withWeeks(_program.weeks + 1))
+                    : null,
+                icon: const Icon(Icons.add_circle_outline),
+              ),
+            ],
+          ),
+          for (var d = 0; d < _program.days.length; d++) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(_program.days[d].name,
+                  style: Theme.of(context).textTheme.titleMedium),
+            ),
+            for (var s = 0; s < _program.days[d].slots.length; s++)
+              _buildSlot(d, s, resolved),
+          ],
+        ],
+      ),
+    );
+  }
+}

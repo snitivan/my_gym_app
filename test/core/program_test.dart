@@ -116,6 +116,30 @@ void main() {
       expect(week[2][0].weights, [62.25, 69, 75, 75, 75]);
     });
 
+    test('правка ячейки процентного слота важнее процента', () {
+      final base = _withAnchors(StagePresets.stage2, {'squat': 100});
+      final program = Program(
+        id: base.id,
+        name: base.name,
+        weeks: base.weeks,
+        days: [
+          base.days[0],
+          base.days[1],
+          ProgramDay(name: base.days[2].name, slots: [
+            ExerciseSlot(
+              exercise: Exercises.squat,
+              scheme: SetScheme.matrix5x5,
+              percentOf: const PercentRef(dayIndex: 0, slotIndex: 0, fraction: 0.75),
+              overrides: const {(5, MatrixColumn.work): 80},
+            ),
+            ...base.days[2].slots.skip(1),
+          ]),
+        ],
+      );
+      final week = resolveWeek(program, 5);
+      expect(week[2][0].weights, [62.25, 69, 80, 80, 80]);
+    });
+
     test('икры/пресс/вис — без расчётных весов', () {
       final program = _withAnchors(StagePresets.stage2, {'squat': 100});
       final monday = resolveWeek(program, 1)[0];

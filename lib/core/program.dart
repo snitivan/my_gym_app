@@ -124,33 +124,39 @@ class SlotPrescription {
 
 /// Расчёт весов всех упражнений программы на заданную неделю.
 List<List<SlotPrescription>> resolveWeek(Program program, int week) {
+  MatrixColumn columnForSet(int setIndex) => setIndex == 0
+      ? MatrixColumn.warmup1
+      : setIndex == 1
+          ? MatrixColumn.warmup2
+          : MatrixColumn.work;
+
   List<double?> weightsFor(int dayIndex, int slotIndex) {
     final slot = program.days[dayIndex].slots[slotIndex];
     final ref = slot.percentOf;
+    final List<double?> base;
     if (ref != null) {
-      final base = weightsFor(ref.dayIndex, ref.slotIndex);
-      return [
-        for (final w in base)
+      final refWeights = weightsFor(ref.dayIndex, ref.slotIndex);
+      base = [
+        for (final w in refWeights)
           w == null
               ? null
               : roundToIncrement(w * ref.fraction, slot.exercise.increment),
       ];
-    }
-    if (slot.scheme.matrix && slot.anchor != null) {
-      final m = slot.matrix;
-      return [
+    } else if (slot.scheme.matrix && slot.anchor != null) {
+      base = [
         for (var i = 0; i < slot.scheme.sets; i++)
-          m.weightAt(
-            week,
-            i == 0
-                ? MatrixColumn.warmup1
-                : i == 1
-                    ? MatrixColumn.warmup2
-                    : MatrixColumn.work,
+          roundToIncrement(
+            slot.anchor! + matrixOffset(week, columnForSet(i)),
+            slot.exercise.increment,
           ),
       ];
+    } else {
+      base = List<double?>.filled(slot.scheme.sets, null);
     }
-    return List<double?>.filled(slot.scheme.sets, null);
+    return [
+      for (var i = 0; i < base.length; i++)
+        slot.overrides[(week, columnForSet(i))] ?? base[i],
+    ];
   }
 
   return [
