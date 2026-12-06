@@ -5,6 +5,7 @@ import '../core/matrix.dart';
 import '../core/program.dart';
 import '../core/serialization.dart';
 import 'providers.dart';
+import 'workout_screen.dart';
 
 /// Экран программы: матрица весов по неделям, ввод якорей, правки ячеек,
 /// длина цикла, сохранение и история версий.
@@ -99,6 +100,17 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
       }
       return _copySlot(slot, overrides: overrides);
     }));
+  }
+
+  Future<void> _openWorkout() async {
+    final saved = await ref
+        .read(repositoryProvider)
+        .setting('currentWeek:${_program.id}');
+    final week = int.tryParse(saved ?? '') ?? 1;
+    if (!mounted) return;
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => WorkoutScreen(program: _program, initialWeek: week),
+    ));
   }
 
   Future<void> _save() async {
@@ -325,6 +337,11 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
       appBar: AppBar(
         title: Text(_program.name),
         actions: [
+          IconButton(
+            onPressed: _openWorkout,
+            icon: const Icon(Icons.fitness_center),
+            tooltip: 'Тренировка',
+          ),
           IconButton(
             onPressed: _showVersions,
             icon: const Icon(Icons.history),

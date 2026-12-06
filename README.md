@@ -1,17 +1,49 @@
-# my_gym_app
+# Мои тренировки (my_gym_app)
 
-A new Flutter project.
+Приложение для тренировок по книге Стюарта МакРоберта «Руки Титана»:
+матрица весов с одним задающим числом, программы трёх этапов для начинающих,
+журнал тренировок, рекорды, версии программ. Flutter: веб + Android из одного кода.
 
-## Getting Started
+## Матрица весов
 
-This project is a starting point for a Flutter application.
+Единственное задающее число упражнения — **якорь**: рабочий вес 3×5 на 5-й неделе
+(в исходном Excel — ячейка `D7`). Все остальные веса = якорь + фиксированные
+смещения в кг (`lib/core/matrix.dart`, недели 1–13 + расширение). Любую ячейку
+можно переопределить вручную; расчётные веса округляются под шаг блинов.
 
-A few resources to get you started if this is your first Flutter project:
+## Запуск
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Flutter SDK установлен в `C:\dev\flutter` (не в PATH — использовать полный путь):
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```
+C:\dev\flutter\bin\flutter.bat pub get
+C:\dev\flutter\bin\dart.bat run build_runner build   # генерация drift-кода
+C:\dev\flutter\bin\flutter.bat run -d chrome         # веб
+C:\dev\flutter\bin\flutter.bat build apk --debug     # Android
+```
+
+Веб-сборка: `flutter build web --release` → `build/web`
+(для SQLite в вебе используются `web/sqlite3.wasm` и `web/drift_worker.js`).
+
+## Тесты
+
+```
+C:\dev\flutter\bin\flutter.bat test
+C:\dev\flutter\bin\flutter.bat analyze
+```
+
+Тесты ядра воспроизводят исходные Excel-файлы один в один (якоря, ручные правки,
+14-я неделя). Widget-тесты: БД drift создаётся в памяти; провайдеры — one-shot
+`FutureProvider` (drift `watch()`-стримы зависают в `testWidgets`, см. комментарии
+в `lib/ui/providers.dart`).
+
+## Структура
+
+- `lib/core/` — чистое доменное ядро: матрица, программы/пресеты этапов,
+  прогрессия, рекорды (Эпли), JSON-сериализация;
+- `lib/data/` — drift/SQLite: программы, версии, тренировки, сеты, настройки;
+- `lib/ui/` — экраны: список программ, ввод якорей, матрица с правками,
+  тренировка (план/факт, таймер отдыха, автопрогрессия).
+
+Исходные материалы (книга epub, Excel-матрица и журнал) лежат в корне проекта
+и в git не включены.
