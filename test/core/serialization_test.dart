@@ -56,6 +56,19 @@ void main() {
     }
   });
 
+  test('daysPerWeek сохраняется и ротация работает после round-trip', () {
+    final p = Program(
+      id: 'rot',
+      name: 'Ротация',
+      weeks: 12,
+      days: StagePresets.stage2.days,
+      daysPerWeek: 2,
+    );
+    final restored = decodeProgram(encodeProgram(p));
+    expect(restored.daysPerWeek, 2);
+    expect(effectiveDayIndices(restored, 2), [2, 0]);
+  });
+
   test('round-trip пресета без якорей', () {
     for (final preset in StagePresets.all) {
       final restored = decodeProgram(encodeProgram(preset));

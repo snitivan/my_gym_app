@@ -150,6 +150,47 @@ void main() {
     });
   });
 
+  group('Ротация дней (комбинатор)', () {
+    Program withRotation(Program p, int k) => Program(
+          id: p.id,
+          name: p.name,
+          weeks: p.weeks,
+          restDaysAfter: p.restDaysAfter,
+          days: p.days,
+          daysPerWeek: k,
+        );
+
+    test('3 дня → 2 дн./нед: чередование по кругу', () {
+      final p = withRotation(StagePresets.stage2, 2);
+      expect(effectiveDayIndices(p, 1), [0, 1]);
+      expect(effectiveDayIndices(p, 2), [2, 0]);
+      expect(effectiveDayIndices(p, 3), [1, 2]);
+      expect(effectiveDayIndices(p, 4), [0, 1]);
+    });
+
+    test('null и >= числа дней — все дни каждую неделю', () {
+      expect(effectiveDayIndices(StagePresets.stage2, 1), [0, 1, 2]);
+      expect(
+          effectiveDayIndices(withRotation(StagePresets.stage2, 3), 1), [0, 1, 2]);
+    });
+
+    test('resolveWeek возвращает только тренируемые дни недели', () {
+      final p = withRotation(StagePresets.stage2, 2);
+      final week2 = resolveWeek(p, 2);
+      expect(week2.length, 2);
+      expect(week2[0].first.slot.percentOf, isNotNull); // пятница
+      expect(week2[1].first.slot.percentOf, isNull); // понедельник
+    });
+
+    test('процентная ссылка работает, когда день-источник не тренируется', () {
+      final p = withRotation(
+          _withAnchors(StagePresets.stage2, {'squat': 100}), 2);
+      final week2 = resolveWeek(p, 2);
+      // понедельник нед2: 76/85/92; пятничный присед = 75%: 57/63.75/69
+      expect(week2[0].first.weights, [57, 63.75, 69, 69, 69]);
+    });
+  });
+
   test('правки ячеек проходят через resolveWeek', () {
     final program = _withAnchors(StagePresets.stage1, _fileAnchors);
     final withOverride = Program(

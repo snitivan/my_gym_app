@@ -36,11 +36,16 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
   static const _restDefaultSeconds = 180;
 
   late int _week = widget.initialWeek.clamp(1, widget.program.weeks);
-  late int _dayIndex =
-      widget.initialDayIndex.clamp(0, widget.program.days.length - 1);
+  late int _dayIndex = _initialDay();
   final Map<(int, int), _SetEntry> _logs = {};
   Timer? _restTimer;
   int _restSeconds = 0;
+
+  int _initialDay() {
+    final indices = effectiveDayIndices(widget.program, _week);
+    if (indices.contains(widget.initialDayIndex)) return widget.initialDayIndex;
+    return indices.isEmpty ? 0 : indices.first;
+  }
 
   @override
   void dispose() {
@@ -180,6 +185,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
   Future<void> _finish() async {
     final program = widget.program;
     final resolved = resolveWeek(program, _week);
+    final pos = effectiveDayIndices(program, _week).indexOf(_dayIndex);
     final day = program.days[_dayIndex];
     final repo = ref.read(repositoryProvider);
 
@@ -190,7 +196,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
         sets.add(LoggedSet(
           exerciseId: day.slots[s].exercise.id,
           setIndex: i,
-          plannedWeight: resolved[_dayIndex][s].weights[i],
+          plannedWeight: resolved[pos][s].weights[i],
           weight: entry?.weight,
           reps: entry?.reps,
         ));
@@ -297,10 +303,19 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
   @override
   Widget build(BuildContext context) {
     final program = widget.program;
+    final dayIndices = effectiveDayIndices(program, _week);
+    final pos = dayIndices.indexOf(_dayIndex);
     final resolved = resolveWeek(program, _week);
     final day = program.days[_dayIndex];
     final restText =
         '${_restSeconds ~/ 60}:${(_restSeconds % 60).toString().padLeft(2, '0')}';
+    if (pos < 0) {
+      return Scaffold(
+        appBar: AppBar(title: Text('Тренировка • неделя $_week')),
+        body: const Center(
+            child: Text('В программе нет дней — добавьте их в редакторе')),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: Text('Тренировка • неделя $_week')),
       body: Column(
@@ -322,6 +337,10 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
                       setState(() {
                         _week = value;
                         _logs.clear();
+                        final indices = effectiveDayIndices(program, value);
+                        if (!indices.contains(_dayIndex)) {
+                          _dayIndex = indices.isEmpty ? 0 : indices.first;
+                        }
                       });
                     },
                   ),
@@ -332,9 +351,9 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
                     value: _dayIndex,
                     isExpanded: true,
                     items: [
-                      for (var d = 0; d < program.days.length; d++)
+                      for (final base in dayIndices)
                         DropdownMenuItem(
-                            value: d, child: Text(program.days[d].name)),
+                            value: base, child: Text(program.days[base].name)),
                     ],
                     onChanged: (value) {
                       if (value == null) return;
@@ -391,7 +410,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
                             ),
                           ),
                         for (var i = 0; i < day.slots[s].scheme.sets; i++)
-                          _setRow(s, i, resolved[_dayIndex][s].weights[i]),
+                          _setRow(s, i, resolved[pos][s].weights[i]),
                       ],
                     ),
                   ),
