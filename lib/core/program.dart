@@ -1,0 +1,166 @@
+import 'matrix.dart';
+
+enum WeightMode {
+  /// Штанга/гантели: вес = якорь + смещение матрицы.
+  barbell,
+
+  /// Свой вес: якорь = дополнительное отягощение (может быть отрицательным —
+  /// помощь/резина); отрицательные расчётные значения допустимы.
+  bodyweight,
+}
+
+class Exercise {
+  const Exercise({
+    required this.id,
+    required this.name,
+    this.weightMode = WeightMode.barbell,
+    this.increment = 0,
+  });
+
+  final String id;
+  final String name;
+  final WeightMode weightMode;
+
+  /// Шаг округления расчётных весов под доступные блины (0 — точно).
+  final double increment;
+}
+
+class SetScheme {
+  const SetScheme({
+    required this.sets,
+    required this.reps,
+    this.matrix = false,
+  });
+
+  final int sets;
+
+  /// Повторения: "5", "6", "20", "40-50", "max" (до отказа).
+  final String reps;
+
+  /// Схема матрицы: первые два сета разогревочные (1×reps), последние 3 —
+  /// рабочие с весом колонки work.
+  final bool matrix;
+
+  static const matrix5x5 = SetScheme(sets: 5, reps: '5', matrix: true);
+  static const matrix5x6 = SetScheme(sets: 5, reps: '6', matrix: true);
+}
+
+/// Вес как доля от весов другого упражнения: например, пятничный присед
+/// этапа 2 = 75% понедельничного (книга: «на 20–30 процентов легче»).
+class PercentRef {
+  const PercentRef({
+    required this.dayIndex,
+    required this.slotIndex,
+    required this.fraction,
+  });
+
+  final int dayIndex;
+  final int slotIndex;
+  final double fraction;
+}
+
+class ExerciseSlot {
+  const ExerciseSlot({
+    required this.exercise,
+    required this.scheme,
+    this.anchor,
+    this.overrides = const {},
+    this.percentOf,
+    this.note,
+  });
+
+  final Exercise exercise;
+  final SetScheme scheme;
+
+  /// Задающее число матрицы: рабочий вес 5-й недели.
+  /// null — расчётных весов нет (свой вес / фиксированный вес, писать факт).
+  final double? anchor;
+  final MatrixOverrides overrides;
+  final PercentRef? percentOf;
+  final String? note;
+
+  WeightMatrix get matrix => WeightMatrix(
+        anchor: anchor ?? 0,
+        overrides: overrides,
+        increment: exercise.increment,
+      );
+}
+
+class ProgramDay {
+  const ProgramDay({required this.name, required this.slots});
+
+  final String name;
+  final List<ExerciseSlot> slots;
+}
+
+class Program {
+  const Program({
+    required this.id,
+    required this.name,
+    required this.weeks,
+    required this.days,
+    this.restDaysAfter = 0,
+    this.description = '',
+  });
+
+  final String id;
+  final String name;
+  final int weeks;
+  final List<ProgramDay> days;
+
+  /// Дни полного отдыха после цикла (по книге — 10 между этапами).
+  final int restDaysAfter;
+  final String description;
+}
+
+/// Предписание на неделю: вес каждого сета.
+/// null — свой вес / фиксированный вес / без отягощения (записывать факт).
+class SlotPrescription {
+  const SlotPrescription({required this.slot, required this.weights});
+
+  final ExerciseSlot slot;
+  final List<double?> weights;
+}
+
+/// Расчёт весов всех упражнений программы на заданную неделю.
+List<List<SlotPrescription>> resolveWeek(Program program, int week) {
+  List<double?> weightsFor(int dayIndex, int slotIndex) {
+    final slot = program.days[dayIndex].slots[slotIndex];
+    final ref = slot.percentOf;
+    if (ref != null) {
+      final base = weightsFor(ref.dayIndex, ref.slotIndex);
+      return [
+        for (final w in base)
+          w == null
+              ? null
+              : roundToIncrement(w * ref.fraction, slot.exercise.increment),
+      ];
+    }
+    if (slot.scheme.matrix && slot.anchor != null) {
+      final m = slot.matrix;
+      return [
+        for (var i = 0; i < slot.scheme.sets; i++)
+          m.weightAt(
+            week,
+            i == 0
+                ? MatrixColumn.warmup1
+                : i == 1
+                    ? MatrixColumn.warmup2
+                    : MatrixColumn.work,
+          ),
+      ];
+    }
+    return List<double?>.filled(slot.scheme.sets, null);
+  }
+
+  return [
+    for (var d = 0; d < program.days.length; d++)
+      [
+        for (var s = 0; s < program.days[d].slots.length; s++)
+          SlotPrescription(
+            slot: program.days[d].slots[s],
+            weights: weightsFor(d, s),
+          ),
+      ],
+  ];
+}

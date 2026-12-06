@@ -1,0 +1,43 @@
+class SetLog {
+  const SetLog({required this.weight, required this.reps, required this.date});
+
+  final double weight;
+  final int reps;
+  final DateTime date;
+}
+
+/// Расчётный 1RM по Эпли: w × (1 + r/30); для 1 повторения — сам вес.
+double epley1Rm(double weight, int reps) {
+  if (reps < 1) {
+    throw ArgumentError.value(reps, 'reps', 'Должно быть >= 1');
+  }
+  if (reps == 1) return weight;
+  return weight * (1 + reps / 30.0);
+}
+
+/// Рекорд по максимальному весу; при равном весе — больше повторений.
+SetLog? heaviestSet(Iterable<SetLog> logs) {
+  SetLog? best;
+  for (final log in logs) {
+    if (best == null ||
+        log.weight > best.weight ||
+        (log.weight == best.weight && log.reps > best.reps)) {
+      best = log;
+    }
+  }
+  return best;
+}
+
+/// Рекорд по расчётному 1RM.
+SetLog? bestEstimated1Rm(Iterable<SetLog> logs) {
+  SetLog? best;
+  var bestValue = 0.0;
+  for (final log in logs) {
+    final value = epley1Rm(log.weight, log.reps);
+    if (best == null || value > bestValue) {
+      best = log;
+      bestValue = value;
+    }
+  }
+  return best;
+}
