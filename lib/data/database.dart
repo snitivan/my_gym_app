@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
+import 'package:flutter/foundation.dart';
 
 part 'database.g.dart';
 
@@ -62,7 +63,18 @@ class Settings extends Table {
 
 @DriftDatabase(tables: [Programs, ProgramVersions, Workouts, SetLogs, Settings])
 class AppDatabase extends _$AppDatabase {
-  AppDatabase() : super(driftDatabase(name: 'my_gym_app'));
+  AppDatabase()
+      : super(driftDatabase(
+          name: 'my_gym_app',
+          web: DriftWebOptions(
+            sqlite3Wasm: Uri.parse('sqlite3.wasm'),
+            driftWorker: Uri.parse('drift_worker.js'),
+            onResult: (result) => debugPrint(
+              'drift web: ${result.chosenImplementation}, '
+              'missing features: ${result.missingFeatures}',
+            ),
+          ),
+        ));
 
   AppDatabase.forTesting(super.executor);
 
