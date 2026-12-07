@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 class SetLog {
   const SetLog({required this.weight, required this.reps, required this.date});
 
@@ -13,6 +15,24 @@ double epley1Rm(double weight, int reps) {
   }
   if (reps == 1) return weight;
   return weight * (1 + reps / 30.0);
+}
+
+/// Расчётный 1RM по Бжицки: w × 36 / (37 − r); точен до ~10 повторений.
+double brzycki1Rm(double weight, int reps) {
+  if (reps < 1 || reps >= 37) {
+    throw ArgumentError.value(reps, 'reps', 'Должно быть в [1, 36]');
+  }
+  if (reps == 1) return weight;
+  return weight * 36.0 / (37 - reps);
+}
+
+/// Расчётный 1RM по Ломбарди: w × r^0.10.
+double lombardi1Rm(double weight, int reps) {
+  if (reps < 1) {
+    throw ArgumentError.value(reps, 'reps', 'Должно быть >= 1');
+  }
+  if (reps == 1) return weight;
+  return weight * math.pow(reps, 0.10);
 }
 
 /// Рекорд по максимальному весу; при равном весе — больше повторений.

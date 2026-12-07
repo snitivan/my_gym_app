@@ -50,6 +50,31 @@ class SetLogs extends Table {
   RealColumn get plannedWeight => real().nullable()();
   RealColumn get weight => real().nullable()();
   IntColumn get reps => integer().nullable()();
+
+  /// Зачёт сета выполненным даже при меньшем числе повторений (галочка).
+  BoolColumn get forced => boolean().withDefault(const Constant(false))();
+}
+
+/// Комментарии к упражнениям внутри конкретной тренировки.
+@DataClassName('ExerciseCommentRow')
+class ExerciseComments extends Table {
+  IntColumn get workoutId => integer().references(Workouts, #id)();
+  TextColumn get exerciseId => text()();
+  TextColumn get comment => text()();
+
+  @override
+  Set<Column> get primaryKey => {workoutId, exerciseId};
+}
+
+/// Замеры на максимум (попытки 1RM): отдельная страница истории максимумов.
+@DataClassName('MaxTestRow')
+class MaxTests extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get exerciseId => text()();
+  RealColumn get weight => real()();
+  IntColumn get reps => integer()();
+  DateTimeColumn get date => dateTime()();
+  TextColumn get note => text().withDefault(const Constant(''))();
 }
 
 @DataClassName('SettingRow')
@@ -61,7 +86,15 @@ class Settings extends Table {
   Set<Column> get primaryKey => {key};
 }
 
-@DriftDatabase(tables: [Programs, ProgramVersions, Workouts, SetLogs, Settings])
+@DriftDatabase(tables: [
+  Programs,
+  ProgramVersions,
+  Workouts,
+  SetLogs,
+  ExerciseComments,
+  MaxTests,
+  Settings,
+])
 class AppDatabase extends _$AppDatabase {
   AppDatabase()
       : super(driftDatabase(
@@ -79,5 +112,19 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) async {
+          await m.createAll();
+        },
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await m.addColumn(setLogs, setLogs.forced);
+            await m.createTable(exerciseComments);
+            await m.createTable(maxTests);
+          }
+        },
+      );
 }

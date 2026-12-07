@@ -21,6 +21,39 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   // Контроллеры диалогов живут до dispose экрана: диалог ещё анимируется
   // закрытием, когда код уже продолжает выполнение.
   final List<TextEditingController> _dialogControllers = [];
+  final _restWarmupController = TextEditingController();
+  final _restWorkController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRest();
+  }
+
+  Future<void> _loadRest() async {
+    final repo = ref.read(repositoryProvider);
+    _restWarmupController.text = await repo.setting('restWarmup') ?? '180';
+    _restWorkController.text = await repo.setting('restWork') ?? '300';
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _saveRest() async {
+    final warmup = int.tryParse(_restWarmupController.text.trim());
+    final work = int.tryParse(_restWorkController.text.trim());
+    if (warmup == null || work == null || warmup < 0 || work < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Введите целые секунды')),
+      );
+      return;
+    }
+    final repo = ref.read(repositoryProvider);
+    await repo.setSetting('restWarmup', '$warmup');
+    await repo.setSetting('restWork', '$work');
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Таймер отдыха сохранён')),
+    );
+  }
 
   TextEditingController _newController([String text = '']) {
     final controller = TextEditingController(text: text);
@@ -33,6 +66,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     for (final controller in _dialogControllers) {
       controller.dispose();
     }
+    _restWarmupController.dispose();
+    _restWorkController.dispose();
     super.dispose();
   }
 
@@ -177,6 +212,53 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Таймер отдыха',
+                      style: Theme.of(context).textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _restWarmupController,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                              labelText: 'Разогрев, сек'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          controller: _restWorkController,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                              labelText: 'Рабочие, сек'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: _saveRest,
+                      child: const Text('Сохранить'),
+                    ),
+                  ),
+                  Text(
+                    'По умолчанию 180 сек после разогрева и 300 сек после '
+                    'рабочих сетов. Таймер отключается при блокировке экрана '
+                    'и уходе из приложения.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ),
           Card(
             child: ListTile(
               leading: const Icon(Icons.download),

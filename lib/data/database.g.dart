@@ -1348,6 +1348,19 @@ class $SetLogsTable extends SetLogs with TableInfo<$SetLogsTable, SetLogRow> {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _forcedMeta = const VerificationMeta('forced');
+  @override
+  late final GeneratedColumn<bool> forced = GeneratedColumn<bool>(
+    'forced',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("forced" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1357,6 +1370,7 @@ class $SetLogsTable extends SetLogs with TableInfo<$SetLogsTable, SetLogRow> {
     plannedWeight,
     weight,
     reps,
+    forced,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1418,6 +1432,12 @@ class $SetLogsTable extends SetLogs with TableInfo<$SetLogsTable, SetLogRow> {
         reps.isAcceptableOrUnknown(data['reps']!, _repsMeta),
       );
     }
+    if (data.containsKey('forced')) {
+      context.handle(
+        _forcedMeta,
+        forced.isAcceptableOrUnknown(data['forced']!, _forcedMeta),
+      );
+    }
     return context;
   }
 
@@ -1455,6 +1475,10 @@ class $SetLogsTable extends SetLogs with TableInfo<$SetLogsTable, SetLogRow> {
         DriftSqlType.int,
         data['${effectivePrefix}reps'],
       ),
+      forced: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}forced'],
+      )!,
     );
   }
 
@@ -1472,6 +1496,9 @@ class SetLogRow extends DataClass implements Insertable<SetLogRow> {
   final double? plannedWeight;
   final double? weight;
   final int? reps;
+
+  /// Зачёт сета выполненным даже при меньшем числе повторений (галочка).
+  final bool forced;
   const SetLogRow({
     required this.id,
     required this.workoutId,
@@ -1480,6 +1507,7 @@ class SetLogRow extends DataClass implements Insertable<SetLogRow> {
     this.plannedWeight,
     this.weight,
     this.reps,
+    required this.forced,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1497,6 +1525,7 @@ class SetLogRow extends DataClass implements Insertable<SetLogRow> {
     if (!nullToAbsent || reps != null) {
       map['reps'] = Variable<int>(reps);
     }
+    map['forced'] = Variable<bool>(forced);
     return map;
   }
 
@@ -1513,6 +1542,7 @@ class SetLogRow extends DataClass implements Insertable<SetLogRow> {
           ? const Value.absent()
           : Value(weight),
       reps: reps == null && nullToAbsent ? const Value.absent() : Value(reps),
+      forced: Value(forced),
     );
   }
 
@@ -1529,6 +1559,7 @@ class SetLogRow extends DataClass implements Insertable<SetLogRow> {
       plannedWeight: serializer.fromJson<double?>(json['plannedWeight']),
       weight: serializer.fromJson<double?>(json['weight']),
       reps: serializer.fromJson<int?>(json['reps']),
+      forced: serializer.fromJson<bool>(json['forced']),
     );
   }
   @override
@@ -1542,6 +1573,7 @@ class SetLogRow extends DataClass implements Insertable<SetLogRow> {
       'plannedWeight': serializer.toJson<double?>(plannedWeight),
       'weight': serializer.toJson<double?>(weight),
       'reps': serializer.toJson<int?>(reps),
+      'forced': serializer.toJson<bool>(forced),
     };
   }
 
@@ -1553,6 +1585,7 @@ class SetLogRow extends DataClass implements Insertable<SetLogRow> {
     Value<double?> plannedWeight = const Value.absent(),
     Value<double?> weight = const Value.absent(),
     Value<int?> reps = const Value.absent(),
+    bool? forced,
   }) => SetLogRow(
     id: id ?? this.id,
     workoutId: workoutId ?? this.workoutId,
@@ -1563,6 +1596,7 @@ class SetLogRow extends DataClass implements Insertable<SetLogRow> {
         : this.plannedWeight,
     weight: weight.present ? weight.value : this.weight,
     reps: reps.present ? reps.value : this.reps,
+    forced: forced ?? this.forced,
   );
   SetLogRow copyWithCompanion(SetLogsCompanion data) {
     return SetLogRow(
@@ -1577,6 +1611,7 @@ class SetLogRow extends DataClass implements Insertable<SetLogRow> {
           : this.plannedWeight,
       weight: data.weight.present ? data.weight.value : this.weight,
       reps: data.reps.present ? data.reps.value : this.reps,
+      forced: data.forced.present ? data.forced.value : this.forced,
     );
   }
 
@@ -1589,7 +1624,8 @@ class SetLogRow extends DataClass implements Insertable<SetLogRow> {
           ..write('setIndex: $setIndex, ')
           ..write('plannedWeight: $plannedWeight, ')
           ..write('weight: $weight, ')
-          ..write('reps: $reps')
+          ..write('reps: $reps, ')
+          ..write('forced: $forced')
           ..write(')'))
         .toString();
   }
@@ -1603,6 +1639,7 @@ class SetLogRow extends DataClass implements Insertable<SetLogRow> {
     plannedWeight,
     weight,
     reps,
+    forced,
   );
   @override
   bool operator ==(Object other) =>
@@ -1614,7 +1651,8 @@ class SetLogRow extends DataClass implements Insertable<SetLogRow> {
           other.setIndex == this.setIndex &&
           other.plannedWeight == this.plannedWeight &&
           other.weight == this.weight &&
-          other.reps == this.reps);
+          other.reps == this.reps &&
+          other.forced == this.forced);
 }
 
 class SetLogsCompanion extends UpdateCompanion<SetLogRow> {
@@ -1625,6 +1663,7 @@ class SetLogsCompanion extends UpdateCompanion<SetLogRow> {
   final Value<double?> plannedWeight;
   final Value<double?> weight;
   final Value<int?> reps;
+  final Value<bool> forced;
   const SetLogsCompanion({
     this.id = const Value.absent(),
     this.workoutId = const Value.absent(),
@@ -1633,6 +1672,7 @@ class SetLogsCompanion extends UpdateCompanion<SetLogRow> {
     this.plannedWeight = const Value.absent(),
     this.weight = const Value.absent(),
     this.reps = const Value.absent(),
+    this.forced = const Value.absent(),
   });
   SetLogsCompanion.insert({
     this.id = const Value.absent(),
@@ -1642,6 +1682,7 @@ class SetLogsCompanion extends UpdateCompanion<SetLogRow> {
     this.plannedWeight = const Value.absent(),
     this.weight = const Value.absent(),
     this.reps = const Value.absent(),
+    this.forced = const Value.absent(),
   }) : workoutId = Value(workoutId),
        exerciseId = Value(exerciseId),
        setIndex = Value(setIndex);
@@ -1653,6 +1694,7 @@ class SetLogsCompanion extends UpdateCompanion<SetLogRow> {
     Expression<double>? plannedWeight,
     Expression<double>? weight,
     Expression<int>? reps,
+    Expression<bool>? forced,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1662,6 +1704,7 @@ class SetLogsCompanion extends UpdateCompanion<SetLogRow> {
       if (plannedWeight != null) 'planned_weight': plannedWeight,
       if (weight != null) 'weight': weight,
       if (reps != null) 'reps': reps,
+      if (forced != null) 'forced': forced,
     });
   }
 
@@ -1673,6 +1716,7 @@ class SetLogsCompanion extends UpdateCompanion<SetLogRow> {
     Value<double?>? plannedWeight,
     Value<double?>? weight,
     Value<int?>? reps,
+    Value<bool>? forced,
   }) {
     return SetLogsCompanion(
       id: id ?? this.id,
@@ -1682,6 +1726,7 @@ class SetLogsCompanion extends UpdateCompanion<SetLogRow> {
       plannedWeight: plannedWeight ?? this.plannedWeight,
       weight: weight ?? this.weight,
       reps: reps ?? this.reps,
+      forced: forced ?? this.forced,
     );
   }
 
@@ -1709,6 +1754,9 @@ class SetLogsCompanion extends UpdateCompanion<SetLogRow> {
     if (reps.present) {
       map['reps'] = Variable<int>(reps.value);
     }
+    if (forced.present) {
+      map['forced'] = Variable<bool>(forced.value);
+    }
     return map;
   }
 
@@ -1721,7 +1769,671 @@ class SetLogsCompanion extends UpdateCompanion<SetLogRow> {
           ..write('setIndex: $setIndex, ')
           ..write('plannedWeight: $plannedWeight, ')
           ..write('weight: $weight, ')
-          ..write('reps: $reps')
+          ..write('reps: $reps, ')
+          ..write('forced: $forced')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ExerciseCommentsTable extends ExerciseComments
+    with TableInfo<$ExerciseCommentsTable, ExerciseCommentRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ExerciseCommentsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _workoutIdMeta = const VerificationMeta(
+    'workoutId',
+  );
+  @override
+  late final GeneratedColumn<int> workoutId = GeneratedColumn<int>(
+    'workout_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _exerciseIdMeta = const VerificationMeta(
+    'exerciseId',
+  );
+  @override
+  late final GeneratedColumn<String> exerciseId = GeneratedColumn<String>(
+    'exercise_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _commentMeta = const VerificationMeta(
+    'comment',
+  );
+  @override
+  late final GeneratedColumn<String> comment = GeneratedColumn<String>(
+    'comment',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [workoutId, exerciseId, comment];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'exercise_comments';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ExerciseCommentRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('workout_id')) {
+      context.handle(
+        _workoutIdMeta,
+        workoutId.isAcceptableOrUnknown(data['workout_id']!, _workoutIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_workoutIdMeta);
+    }
+    if (data.containsKey('exercise_id')) {
+      context.handle(
+        _exerciseIdMeta,
+        exerciseId.isAcceptableOrUnknown(data['exercise_id']!, _exerciseIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_exerciseIdMeta);
+    }
+    if (data.containsKey('comment')) {
+      context.handle(
+        _commentMeta,
+        comment.isAcceptableOrUnknown(data['comment']!, _commentMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_commentMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {workoutId, exerciseId};
+  @override
+  ExerciseCommentRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ExerciseCommentRow(
+      workoutId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}workout_id'],
+      )!,
+      exerciseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}exercise_id'],
+      )!,
+      comment: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}comment'],
+      )!,
+    );
+  }
+
+  @override
+  $ExerciseCommentsTable createAlias(String alias) {
+    return $ExerciseCommentsTable(attachedDatabase, alias);
+  }
+}
+
+class ExerciseCommentRow extends DataClass
+    implements Insertable<ExerciseCommentRow> {
+  final int workoutId;
+  final String exerciseId;
+  final String comment;
+  const ExerciseCommentRow({
+    required this.workoutId,
+    required this.exerciseId,
+    required this.comment,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['workout_id'] = Variable<int>(workoutId);
+    map['exercise_id'] = Variable<String>(exerciseId);
+    map['comment'] = Variable<String>(comment);
+    return map;
+  }
+
+  ExerciseCommentsCompanion toCompanion(bool nullToAbsent) {
+    return ExerciseCommentsCompanion(
+      workoutId: Value(workoutId),
+      exerciseId: Value(exerciseId),
+      comment: Value(comment),
+    );
+  }
+
+  factory ExerciseCommentRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ExerciseCommentRow(
+      workoutId: serializer.fromJson<int>(json['workoutId']),
+      exerciseId: serializer.fromJson<String>(json['exerciseId']),
+      comment: serializer.fromJson<String>(json['comment']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'workoutId': serializer.toJson<int>(workoutId),
+      'exerciseId': serializer.toJson<String>(exerciseId),
+      'comment': serializer.toJson<String>(comment),
+    };
+  }
+
+  ExerciseCommentRow copyWith({
+    int? workoutId,
+    String? exerciseId,
+    String? comment,
+  }) => ExerciseCommentRow(
+    workoutId: workoutId ?? this.workoutId,
+    exerciseId: exerciseId ?? this.exerciseId,
+    comment: comment ?? this.comment,
+  );
+  ExerciseCommentRow copyWithCompanion(ExerciseCommentsCompanion data) {
+    return ExerciseCommentRow(
+      workoutId: data.workoutId.present ? data.workoutId.value : this.workoutId,
+      exerciseId: data.exerciseId.present
+          ? data.exerciseId.value
+          : this.exerciseId,
+      comment: data.comment.present ? data.comment.value : this.comment,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ExerciseCommentRow(')
+          ..write('workoutId: $workoutId, ')
+          ..write('exerciseId: $exerciseId, ')
+          ..write('comment: $comment')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(workoutId, exerciseId, comment);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ExerciseCommentRow &&
+          other.workoutId == this.workoutId &&
+          other.exerciseId == this.exerciseId &&
+          other.comment == this.comment);
+}
+
+class ExerciseCommentsCompanion extends UpdateCompanion<ExerciseCommentRow> {
+  final Value<int> workoutId;
+  final Value<String> exerciseId;
+  final Value<String> comment;
+  final Value<int> rowid;
+  const ExerciseCommentsCompanion({
+    this.workoutId = const Value.absent(),
+    this.exerciseId = const Value.absent(),
+    this.comment = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ExerciseCommentsCompanion.insert({
+    required int workoutId,
+    required String exerciseId,
+    required String comment,
+    this.rowid = const Value.absent(),
+  }) : workoutId = Value(workoutId),
+       exerciseId = Value(exerciseId),
+       comment = Value(comment);
+  static Insertable<ExerciseCommentRow> custom({
+    Expression<int>? workoutId,
+    Expression<String>? exerciseId,
+    Expression<String>? comment,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (workoutId != null) 'workout_id': workoutId,
+      if (exerciseId != null) 'exercise_id': exerciseId,
+      if (comment != null) 'comment': comment,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ExerciseCommentsCompanion copyWith({
+    Value<int>? workoutId,
+    Value<String>? exerciseId,
+    Value<String>? comment,
+    Value<int>? rowid,
+  }) {
+    return ExerciseCommentsCompanion(
+      workoutId: workoutId ?? this.workoutId,
+      exerciseId: exerciseId ?? this.exerciseId,
+      comment: comment ?? this.comment,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (workoutId.present) {
+      map['workout_id'] = Variable<int>(workoutId.value);
+    }
+    if (exerciseId.present) {
+      map['exercise_id'] = Variable<String>(exerciseId.value);
+    }
+    if (comment.present) {
+      map['comment'] = Variable<String>(comment.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ExerciseCommentsCompanion(')
+          ..write('workoutId: $workoutId, ')
+          ..write('exerciseId: $exerciseId, ')
+          ..write('comment: $comment, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $MaxTestsTable extends MaxTests
+    with TableInfo<$MaxTestsTable, MaxTestRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $MaxTestsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _exerciseIdMeta = const VerificationMeta(
+    'exerciseId',
+  );
+  @override
+  late final GeneratedColumn<String> exerciseId = GeneratedColumn<String>(
+    'exercise_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _weightMeta = const VerificationMeta('weight');
+  @override
+  late final GeneratedColumn<double> weight = GeneratedColumn<double>(
+    'weight',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _repsMeta = const VerificationMeta('reps');
+  @override
+  late final GeneratedColumn<int> reps = GeneratedColumn<int>(
+    'reps',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dateMeta = const VerificationMeta('date');
+  @override
+  late final GeneratedColumn<DateTime> date = GeneratedColumn<DateTime>(
+    'date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+    'note',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    exerciseId,
+    weight,
+    reps,
+    date,
+    note,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'max_tests';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<MaxTestRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('exercise_id')) {
+      context.handle(
+        _exerciseIdMeta,
+        exerciseId.isAcceptableOrUnknown(data['exercise_id']!, _exerciseIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_exerciseIdMeta);
+    }
+    if (data.containsKey('weight')) {
+      context.handle(
+        _weightMeta,
+        weight.isAcceptableOrUnknown(data['weight']!, _weightMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_weightMeta);
+    }
+    if (data.containsKey('reps')) {
+      context.handle(
+        _repsMeta,
+        reps.isAcceptableOrUnknown(data['reps']!, _repsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_repsMeta);
+    }
+    if (data.containsKey('date')) {
+      context.handle(
+        _dateMeta,
+        date.isAcceptableOrUnknown(data['date']!, _dateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateMeta);
+    }
+    if (data.containsKey('note')) {
+      context.handle(
+        _noteMeta,
+        note.isAcceptableOrUnknown(data['note']!, _noteMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  MaxTestRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MaxTestRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      exerciseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}exercise_id'],
+      )!,
+      weight: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}weight'],
+      )!,
+      reps: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}reps'],
+      )!,
+      date: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}date'],
+      )!,
+      note: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note'],
+      )!,
+    );
+  }
+
+  @override
+  $MaxTestsTable createAlias(String alias) {
+    return $MaxTestsTable(attachedDatabase, alias);
+  }
+}
+
+class MaxTestRow extends DataClass implements Insertable<MaxTestRow> {
+  final int id;
+  final String exerciseId;
+  final double weight;
+  final int reps;
+  final DateTime date;
+  final String note;
+  const MaxTestRow({
+    required this.id,
+    required this.exerciseId,
+    required this.weight,
+    required this.reps,
+    required this.date,
+    required this.note,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['exercise_id'] = Variable<String>(exerciseId);
+    map['weight'] = Variable<double>(weight);
+    map['reps'] = Variable<int>(reps);
+    map['date'] = Variable<DateTime>(date);
+    map['note'] = Variable<String>(note);
+    return map;
+  }
+
+  MaxTestsCompanion toCompanion(bool nullToAbsent) {
+    return MaxTestsCompanion(
+      id: Value(id),
+      exerciseId: Value(exerciseId),
+      weight: Value(weight),
+      reps: Value(reps),
+      date: Value(date),
+      note: Value(note),
+    );
+  }
+
+  factory MaxTestRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MaxTestRow(
+      id: serializer.fromJson<int>(json['id']),
+      exerciseId: serializer.fromJson<String>(json['exerciseId']),
+      weight: serializer.fromJson<double>(json['weight']),
+      reps: serializer.fromJson<int>(json['reps']),
+      date: serializer.fromJson<DateTime>(json['date']),
+      note: serializer.fromJson<String>(json['note']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'exerciseId': serializer.toJson<String>(exerciseId),
+      'weight': serializer.toJson<double>(weight),
+      'reps': serializer.toJson<int>(reps),
+      'date': serializer.toJson<DateTime>(date),
+      'note': serializer.toJson<String>(note),
+    };
+  }
+
+  MaxTestRow copyWith({
+    int? id,
+    String? exerciseId,
+    double? weight,
+    int? reps,
+    DateTime? date,
+    String? note,
+  }) => MaxTestRow(
+    id: id ?? this.id,
+    exerciseId: exerciseId ?? this.exerciseId,
+    weight: weight ?? this.weight,
+    reps: reps ?? this.reps,
+    date: date ?? this.date,
+    note: note ?? this.note,
+  );
+  MaxTestRow copyWithCompanion(MaxTestsCompanion data) {
+    return MaxTestRow(
+      id: data.id.present ? data.id.value : this.id,
+      exerciseId: data.exerciseId.present
+          ? data.exerciseId.value
+          : this.exerciseId,
+      weight: data.weight.present ? data.weight.value : this.weight,
+      reps: data.reps.present ? data.reps.value : this.reps,
+      date: data.date.present ? data.date.value : this.date,
+      note: data.note.present ? data.note.value : this.note,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MaxTestRow(')
+          ..write('id: $id, ')
+          ..write('exerciseId: $exerciseId, ')
+          ..write('weight: $weight, ')
+          ..write('reps: $reps, ')
+          ..write('date: $date, ')
+          ..write('note: $note')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, exerciseId, weight, reps, date, note);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MaxTestRow &&
+          other.id == this.id &&
+          other.exerciseId == this.exerciseId &&
+          other.weight == this.weight &&
+          other.reps == this.reps &&
+          other.date == this.date &&
+          other.note == this.note);
+}
+
+class MaxTestsCompanion extends UpdateCompanion<MaxTestRow> {
+  final Value<int> id;
+  final Value<String> exerciseId;
+  final Value<double> weight;
+  final Value<int> reps;
+  final Value<DateTime> date;
+  final Value<String> note;
+  const MaxTestsCompanion({
+    this.id = const Value.absent(),
+    this.exerciseId = const Value.absent(),
+    this.weight = const Value.absent(),
+    this.reps = const Value.absent(),
+    this.date = const Value.absent(),
+    this.note = const Value.absent(),
+  });
+  MaxTestsCompanion.insert({
+    this.id = const Value.absent(),
+    required String exerciseId,
+    required double weight,
+    required int reps,
+    required DateTime date,
+    this.note = const Value.absent(),
+  }) : exerciseId = Value(exerciseId),
+       weight = Value(weight),
+       reps = Value(reps),
+       date = Value(date);
+  static Insertable<MaxTestRow> custom({
+    Expression<int>? id,
+    Expression<String>? exerciseId,
+    Expression<double>? weight,
+    Expression<int>? reps,
+    Expression<DateTime>? date,
+    Expression<String>? note,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (exerciseId != null) 'exercise_id': exerciseId,
+      if (weight != null) 'weight': weight,
+      if (reps != null) 'reps': reps,
+      if (date != null) 'date': date,
+      if (note != null) 'note': note,
+    });
+  }
+
+  MaxTestsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? exerciseId,
+    Value<double>? weight,
+    Value<int>? reps,
+    Value<DateTime>? date,
+    Value<String>? note,
+  }) {
+    return MaxTestsCompanion(
+      id: id ?? this.id,
+      exerciseId: exerciseId ?? this.exerciseId,
+      weight: weight ?? this.weight,
+      reps: reps ?? this.reps,
+      date: date ?? this.date,
+      note: note ?? this.note,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (exerciseId.present) {
+      map['exercise_id'] = Variable<String>(exerciseId.value);
+    }
+    if (weight.present) {
+      map['weight'] = Variable<double>(weight.value);
+    }
+    if (reps.present) {
+      map['reps'] = Variable<int>(reps.value);
+    }
+    if (date.present) {
+      map['date'] = Variable<DateTime>(date.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MaxTestsCompanion(')
+          ..write('id: $id, ')
+          ..write('exerciseId: $exerciseId, ')
+          ..write('weight: $weight, ')
+          ..write('reps: $reps, ')
+          ..write('date: $date, ')
+          ..write('note: $note')
           ..write(')'))
         .toString();
   }
@@ -1944,6 +2656,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final $WorkoutsTable workouts = $WorkoutsTable(this);
   late final $SetLogsTable setLogs = $SetLogsTable(this);
+  late final $ExerciseCommentsTable exerciseComments = $ExerciseCommentsTable(
+    this,
+  );
+  late final $MaxTestsTable maxTests = $MaxTestsTable(this);
   late final $SettingsTable settings = $SettingsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
@@ -1954,6 +2670,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     programVersions,
     workouts,
     setLogs,
+    exerciseComments,
+    maxTests,
     settings,
   ];
 }
@@ -2639,6 +3357,7 @@ typedef $$SetLogsTableCreateCompanionBuilder =
       Value<double?> plannedWeight,
       Value<double?> weight,
       Value<int?> reps,
+      Value<bool> forced,
     });
 typedef $$SetLogsTableUpdateCompanionBuilder =
     SetLogsCompanion Function({
@@ -2649,6 +3368,7 @@ typedef $$SetLogsTableUpdateCompanionBuilder =
       Value<double?> plannedWeight,
       Value<double?> weight,
       Value<int?> reps,
+      Value<bool> forced,
     });
 
 class $$SetLogsTableFilterComposer
@@ -2692,6 +3412,11 @@ class $$SetLogsTableFilterComposer
 
   ColumnFilters<int> get reps => $composableBuilder(
     column: $table.reps,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get forced => $composableBuilder(
+    column: $table.forced,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -2739,6 +3464,11 @@ class $$SetLogsTableOrderingComposer
     column: $table.reps,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get forced => $composableBuilder(
+    column: $table.forced,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SetLogsTableAnnotationComposer
@@ -2774,6 +3504,9 @@ class $$SetLogsTableAnnotationComposer
 
   GeneratedColumn<int> get reps =>
       $composableBuilder(column: $table.reps, builder: (column) => column);
+
+  GeneratedColumn<bool> get forced =>
+      $composableBuilder(column: $table.forced, builder: (column) => column);
 }
 
 class $$SetLogsTableTableManager
@@ -2811,6 +3544,7 @@ class $$SetLogsTableTableManager
                 Value<double?> plannedWeight = const Value.absent(),
                 Value<double?> weight = const Value.absent(),
                 Value<int?> reps = const Value.absent(),
+                Value<bool> forced = const Value.absent(),
               }) => SetLogsCompanion(
                 id: id,
                 workoutId: workoutId,
@@ -2819,6 +3553,7 @@ class $$SetLogsTableTableManager
                 plannedWeight: plannedWeight,
                 weight: weight,
                 reps: reps,
+                forced: forced,
               ),
           createCompanionCallback:
               ({
@@ -2829,6 +3564,7 @@ class $$SetLogsTableTableManager
                 Value<double?> plannedWeight = const Value.absent(),
                 Value<double?> weight = const Value.absent(),
                 Value<int?> reps = const Value.absent(),
+                Value<bool> forced = const Value.absent(),
               }) => SetLogsCompanion.insert(
                 id: id,
                 workoutId: workoutId,
@@ -2837,6 +3573,7 @@ class $$SetLogsTableTableManager
                 plannedWeight: plannedWeight,
                 weight: weight,
                 reps: reps,
+                forced: forced,
               ),
           withReferenceMapper: (p0) => p0
               .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
@@ -2858,6 +3595,392 @@ typedef $$SetLogsTableProcessedTableManager =
       $$SetLogsTableUpdateCompanionBuilder,
       (SetLogRow, BaseReferences<_$AppDatabase, $SetLogsTable, SetLogRow>),
       SetLogRow,
+      PrefetchHooks Function()
+    >;
+typedef $$ExerciseCommentsTableCreateCompanionBuilder =
+    ExerciseCommentsCompanion Function({
+      required int workoutId,
+      required String exerciseId,
+      required String comment,
+      Value<int> rowid,
+    });
+typedef $$ExerciseCommentsTableUpdateCompanionBuilder =
+    ExerciseCommentsCompanion Function({
+      Value<int> workoutId,
+      Value<String> exerciseId,
+      Value<String> comment,
+      Value<int> rowid,
+    });
+
+class $$ExerciseCommentsTableFilterComposer
+    extends Composer<_$AppDatabase, $ExerciseCommentsTable> {
+  $$ExerciseCommentsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get workoutId => $composableBuilder(
+    column: $table.workoutId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get exerciseId => $composableBuilder(
+    column: $table.exerciseId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get comment => $composableBuilder(
+    column: $table.comment,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ExerciseCommentsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ExerciseCommentsTable> {
+  $$ExerciseCommentsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get workoutId => $composableBuilder(
+    column: $table.workoutId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get exerciseId => $composableBuilder(
+    column: $table.exerciseId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get comment => $composableBuilder(
+    column: $table.comment,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ExerciseCommentsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ExerciseCommentsTable> {
+  $$ExerciseCommentsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get workoutId =>
+      $composableBuilder(column: $table.workoutId, builder: (column) => column);
+
+  GeneratedColumn<String> get exerciseId => $composableBuilder(
+    column: $table.exerciseId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get comment =>
+      $composableBuilder(column: $table.comment, builder: (column) => column);
+}
+
+class $$ExerciseCommentsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ExerciseCommentsTable,
+          ExerciseCommentRow,
+          $$ExerciseCommentsTableFilterComposer,
+          $$ExerciseCommentsTableOrderingComposer,
+          $$ExerciseCommentsTableAnnotationComposer,
+          $$ExerciseCommentsTableCreateCompanionBuilder,
+          $$ExerciseCommentsTableUpdateCompanionBuilder,
+          (
+            ExerciseCommentRow,
+            BaseReferences<
+              _$AppDatabase,
+              $ExerciseCommentsTable,
+              ExerciseCommentRow
+            >,
+          ),
+          ExerciseCommentRow,
+          PrefetchHooks Function()
+        > {
+  $$ExerciseCommentsTableTableManager(
+    _$AppDatabase db,
+    $ExerciseCommentsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ExerciseCommentsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ExerciseCommentsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ExerciseCommentsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> workoutId = const Value.absent(),
+                Value<String> exerciseId = const Value.absent(),
+                Value<String> comment = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ExerciseCommentsCompanion(
+                workoutId: workoutId,
+                exerciseId: exerciseId,
+                comment: comment,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required int workoutId,
+                required String exerciseId,
+                required String comment,
+                Value<int> rowid = const Value.absent(),
+              }) => ExerciseCommentsCompanion.insert(
+                workoutId: workoutId,
+                exerciseId: exerciseId,
+                comment: comment,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ExerciseCommentsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ExerciseCommentsTable,
+      ExerciseCommentRow,
+      $$ExerciseCommentsTableFilterComposer,
+      $$ExerciseCommentsTableOrderingComposer,
+      $$ExerciseCommentsTableAnnotationComposer,
+      $$ExerciseCommentsTableCreateCompanionBuilder,
+      $$ExerciseCommentsTableUpdateCompanionBuilder,
+      (
+        ExerciseCommentRow,
+        BaseReferences<
+          _$AppDatabase,
+          $ExerciseCommentsTable,
+          ExerciseCommentRow
+        >,
+      ),
+      ExerciseCommentRow,
+      PrefetchHooks Function()
+    >;
+typedef $$MaxTestsTableCreateCompanionBuilder =
+    MaxTestsCompanion Function({
+      Value<int> id,
+      required String exerciseId,
+      required double weight,
+      required int reps,
+      required DateTime date,
+      Value<String> note,
+    });
+typedef $$MaxTestsTableUpdateCompanionBuilder =
+    MaxTestsCompanion Function({
+      Value<int> id,
+      Value<String> exerciseId,
+      Value<double> weight,
+      Value<int> reps,
+      Value<DateTime> date,
+      Value<String> note,
+    });
+
+class $$MaxTestsTableFilterComposer
+    extends Composer<_$AppDatabase, $MaxTestsTable> {
+  $$MaxTestsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get exerciseId => $composableBuilder(
+    column: $table.exerciseId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get weight => $composableBuilder(
+    column: $table.weight,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get reps => $composableBuilder(
+    column: $table.reps,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$MaxTestsTableOrderingComposer
+    extends Composer<_$AppDatabase, $MaxTestsTable> {
+  $$MaxTestsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get exerciseId => $composableBuilder(
+    column: $table.exerciseId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get weight => $composableBuilder(
+    column: $table.weight,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get reps => $composableBuilder(
+    column: $table.reps,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$MaxTestsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $MaxTestsTable> {
+  $$MaxTestsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get exerciseId => $composableBuilder(
+    column: $table.exerciseId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get weight =>
+      $composableBuilder(column: $table.weight, builder: (column) => column);
+
+  GeneratedColumn<int> get reps =>
+      $composableBuilder(column: $table.reps, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get date =>
+      $composableBuilder(column: $table.date, builder: (column) => column);
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
+}
+
+class $$MaxTestsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $MaxTestsTable,
+          MaxTestRow,
+          $$MaxTestsTableFilterComposer,
+          $$MaxTestsTableOrderingComposer,
+          $$MaxTestsTableAnnotationComposer,
+          $$MaxTestsTableCreateCompanionBuilder,
+          $$MaxTestsTableUpdateCompanionBuilder,
+          (
+            MaxTestRow,
+            BaseReferences<_$AppDatabase, $MaxTestsTable, MaxTestRow>,
+          ),
+          MaxTestRow,
+          PrefetchHooks Function()
+        > {
+  $$MaxTestsTableTableManager(_$AppDatabase db, $MaxTestsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$MaxTestsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$MaxTestsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$MaxTestsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> exerciseId = const Value.absent(),
+                Value<double> weight = const Value.absent(),
+                Value<int> reps = const Value.absent(),
+                Value<DateTime> date = const Value.absent(),
+                Value<String> note = const Value.absent(),
+              }) => MaxTestsCompanion(
+                id: id,
+                exerciseId: exerciseId,
+                weight: weight,
+                reps: reps,
+                date: date,
+                note: note,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String exerciseId,
+                required double weight,
+                required int reps,
+                required DateTime date,
+                Value<String> note = const Value.absent(),
+              }) => MaxTestsCompanion.insert(
+                id: id,
+                exerciseId: exerciseId,
+                weight: weight,
+                reps: reps,
+                date: date,
+                note: note,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$MaxTestsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $MaxTestsTable,
+      MaxTestRow,
+      $$MaxTestsTableFilterComposer,
+      $$MaxTestsTableOrderingComposer,
+      $$MaxTestsTableAnnotationComposer,
+      $$MaxTestsTableCreateCompanionBuilder,
+      $$MaxTestsTableUpdateCompanionBuilder,
+      (MaxTestRow, BaseReferences<_$AppDatabase, $MaxTestsTable, MaxTestRow>),
+      MaxTestRow,
       PrefetchHooks Function()
     >;
 typedef $$SettingsTableCreateCompanionBuilder =
@@ -3008,6 +4131,10 @@ class $AppDatabaseManager {
       $$WorkoutsTableTableManager(_db, _db.workouts);
   $$SetLogsTableTableManager get setLogs =>
       $$SetLogsTableTableManager(_db, _db.setLogs);
+  $$ExerciseCommentsTableTableManager get exerciseComments =>
+      $$ExerciseCommentsTableTableManager(_db, _db.exerciseComments);
+  $$MaxTestsTableTableManager get maxTests =>
+      $$MaxTestsTableTableManager(_db, _db.maxTests);
   $$SettingsTableTableManager get settings =>
       $$SettingsTableTableManager(_db, _db.settings);
 }

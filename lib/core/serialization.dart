@@ -46,6 +46,7 @@ Map<String, dynamic> slotToJson(ExerciseSlot s) => {
           'fraction': s.percentOf!.fraction,
         },
       if (s.note != null) 'note': s.note,
+      if (s.weekOffset != 0) 'weekOffset': s.weekOffset,
     };
 
 ExerciseSlot slotFromJson(Map<String, dynamic> j) {
@@ -70,6 +71,7 @@ ExerciseSlot slotFromJson(Map<String, dynamic> j) {
             fraction: (percentJson['fraction'] as num).toDouble(),
           ),
     note: j['note'] as String?,
+    weekOffset: (j['weekOffset'] as num?)?.toInt() ?? 0,
   );
 }
 

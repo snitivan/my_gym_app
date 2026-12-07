@@ -12,35 +12,46 @@ import 'providers.dart';
 class _SetEntry {
   double? weight;
   int? reps;
+  bool forced = false;
 }
 
 /// Экран «Сегодня»: предписанные веса на неделю, запись факта, таймер отдыха,
-/// завершение с правилом прогрессии (выполнил → следующая неделя, 3 неудачи → делоад).
+/// завершение с правилом прогрессии. Поддерживает отдельную тренировку одного
+/// упражнения (solo), дополнительные подходы, комментарии и зачёт с меньшим
+/// числом повторений.
 class WorkoutScreen extends ConsumerStatefulWidget {
   const WorkoutScreen({
     super.key,
     required this.program,
     this.initialWeek = 1,
     this.initialDayIndex = 0,
+    this.solo,
   });
 
   final Program program;
   final int initialWeek;
   final int initialDayIndex;
 
+  /// (день, слот) — тренировать только это упражнение отдельно.
+  final (int, int)? solo;
+
   @override
   ConsumerState<WorkoutScreen> createState() => _WorkoutScreenState();
 }
 
-class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
-  static const _restDefaultSeconds = 180;
-
+class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
+    with WidgetsBindingObserver {
   late int _week = widget.initialWeek.clamp(1, widget.program.weeks);
-  late int _dayIndex = widget.initialDayIndex
-      .clamp(0, widget.program.days.isEmpty ? 0 : widget.program.days.length - 1);
+  late int _dayIndex = widget.solo?.$1 ??
+      widget.initialDayIndex
+          .clamp(0, widget.program.days.isEmpty ? 0 : widget.program.days.length - 1);
   final Map<(int, int), _SetEntry> _logs = {};
+  final Map<int, int> _extra = {};
+  final Map<int, TextEditingController> _commentControllers = {};
   Timer? _restTimer;
   int _restSeconds = 0;
+  int _restWarmup = 180;
+  int _restWork = 300;
   // Контроллеры диалогов живут до dispose экрана: диалог ещё анимируется
   // закрытием, когда код уже продолжает выполнение.
   final List<TextEditingController> _dialogControllers = [];
@@ -51,10 +62,50 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
     return controller;
   }
 
+  List<int> get _visibleSlots {
+    final solo = widget.solo;
+    if (solo != null) return [solo.$2];
+    final day = widget.program.days[_dayIndex];
+    return [for (var s = 0; s < day.slots.length; s++) s];
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _loadRestSettings();
+  }
+
+  Future<void> _loadRestSettings() async {
+    final repo = ref.read(repositoryProvider);
+    final warmup = int.tryParse(await repo.setting('restWarmup') ?? '');
+    final work = int.tryParse(await repo.setting('restWork') ?? '');
+    if (!mounted) return;
+    setState(() {
+      _restWarmup = warmup ?? 180;
+      _restWork = work ?? 300;
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Блокировка экрана / уход из приложения — таймер отключается.
+    if (state != AppLifecycleState.resumed) {
+      _restTimer?.cancel();
+      if (mounted && _restSeconds != 0) {
+        setState(() => _restSeconds = 0);
+      }
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _restTimer?.cancel();
     for (final controller in _dialogControllers) {
+      controller.dispose();
+    }
+    for (final controller in _commentControllers.values) {
       controller.dispose();
     }
     super.dispose();
@@ -68,18 +119,23 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
     return 1; // 'max' — до отказа, любой записанный результат считается
   }
 
+  bool _isWorkSet(SetScheme scheme, int setIndex) =>
+      !scheme.matrix || setIndex >= scheme.sets - 3;
+
   bool _setDone(int slotIndex, int setIndex) {
     final entry = _logs[(slotIndex, setIndex)];
-    if (entry?.reps == null) return false;
+    if (entry == null) return false;
+    if (entry.forced) return true;
+    if (entry.reps == null) return false;
     final scheme = widget.program.days[_dayIndex].slots[slotIndex].scheme;
-    return entry!.reps! >= _targetReps(scheme.reps);
+    return entry.reps! >= _targetReps(scheme.reps);
   }
 
   /// Прогрессия считается только по матричным (основным) упражнениям;
   /// пресс/икры/вис по книге можно исключать при перегрузе.
   bool _allWorkSetsCompleted() {
     final day = widget.program.days[_dayIndex];
-    for (var s = 0; s < day.slots.length; s++) {
+    for (final s in _visibleSlots) {
       final scheme = day.slots[s].scheme;
       if (!scheme.matrix) continue;
       for (var i = scheme.sets - 3; i < scheme.sets; i++) {
@@ -104,15 +160,18 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
             break;
           }
         }
-        if (log?.reps == null || log!.reps! < target) return false;
+        if (log == null) return false;
+        if (!log.forced && (log.reps == null || log.reps! < target)) {
+          return false;
+        }
       }
     }
     return true;
   }
 
-  void _startRest() {
+  void _startRest({required bool work}) {
     _restTimer?.cancel();
-    setState(() => _restSeconds = _restDefaultSeconds);
+    setState(() => _restSeconds = work ? _restWork : _restWarmup);
     _restTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (_restSeconds <= 1) {
         timer.cancel();
@@ -134,41 +193,52 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
         : (planned == null ? '' : _fmt(planned)));
     final repsController = _newController(
         entry?.reps?.toString() ?? _targetReps(slot.scheme.reps).toString());
+    var forced = entry?.forced ?? false;
     final saved = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${slot.exercise.name} • сет ${setIndex + 1}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: weightController,
-              autofocus: true,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                labelText: 'Вес, кг',
-                helperText: 'Пусто — свой вес / без отягощения',
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text('${slot.exercise.name} • сет ${setIndex + 1}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: weightController,
+                autofocus: true,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'Вес, кг',
+                  helperText: 'Пусто — свой вес / без отягощения',
+                ),
               ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: repsController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Повторения'),
+              ),
+              CheckboxListTile(
+                value: forced,
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Зачесть выполненным'),
+                subtitle: const Text(' даже с меньшим числом повторений'),
+                onChanged: (v) =>
+                    setDialogState(() => forced = v ?? false),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Отмена'),
             ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: repsController,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Повторения'),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Сохранить'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Сохранить'),
-          ),
-        ],
       ),
     );
     if (saved == true) {
@@ -178,9 +248,10 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
       setState(() {
         _logs[(slotIndex, setIndex)] = _SetEntry()
           ..weight = weight
-          ..reps = reps;
+          ..reps = reps
+          ..forced = forced;
       });
-      _startRest();
+      _startRest(work: _isWorkSet(slot.scheme, setIndex));
     }
   }
 
@@ -189,24 +260,33 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
     final resolved = resolveWeek(program, _week);
     final day = program.days[_dayIndex];
     final repo = ref.read(repositoryProvider);
+    final solo = widget.solo;
 
     final sets = <LoggedSet>[];
-    for (var s = 0; s < day.slots.length; s++) {
-      for (var i = 0; i < day.slots[s].scheme.sets; i++) {
+    for (final s in _visibleSlots) {
+      final total = day.slots[s].scheme.sets + (_extra[s] ?? 0);
+      for (var i = 0; i < total; i++) {
         final entry = _logs[(s, i)];
         sets.add(LoggedSet(
           exerciseId: day.slots[s].exercise.id,
           setIndex: i,
-          plannedWeight: resolved[_dayIndex][s].weights[i],
+          plannedWeight: i < resolved[_dayIndex][s].weights.length
+              ? resolved[_dayIndex][s].weights[i]
+              : resolved[_dayIndex][s].weights.last,
           weight: entry?.weight,
           reps: entry?.reps,
+          forced: entry?.forced ?? false,
         ));
       }
     }
+    final comments = <String, String>{
+      for (final s in _visibleSlots)
+        day.slots[s].exercise.id: _commentControllers[s]?.text ?? '',
+    };
 
     final completed = _allWorkSetsCompleted();
     var pastFailures = 0;
-    if (!completed) {
+    if (!completed && solo == null) {
       final past = await repo.workouts(programId: program.id);
       for (final workout in past
           .where((w) => w.week == _week && w.dayIndex == _dayIndex)) {
@@ -227,33 +307,53 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
       dayIndex: _dayIndex,
       date: DateTime.now(),
       sets: sets,
+      comments: comments,
     );
-    final nextWeek = action == ProgressionAction.advanceWeek
-        ? (_week + 1).clamp(1, program.weeks)
-        : _week;
-    await repo.setSetting('currentWeek:${program.id}', '$nextWeek');
     ref.invalidate(programsProvider);
-    if (!mounted) return;
 
-    final (title, message) = switch (action) {
-      ProgressionAction.advanceWeek => (
-          'Неделя выполнена!',
-          _week >= program.weeks
-              ? 'Цикл завершён. Отдых ${program.restDaysAfter} дней, '
-                  'затем новый цикл с новыми якорями.'
-              : 'Следующая неделя: ${_week + 1}. Веса вырастут по матрице.',
-        ),
-      ProgressionAction.repeatWeek => (
-          'Неделя не завершена',
-          'Не все рабочие сеты сделаны. Повторите неделю $_week '
-              'на следующей тренировке.',
-        ),
-      ProgressionAction.deload => (
-          'Пора на делоад',
-          '3 неудачи подряд. Снизьте якоря незавершённых упражнений '
-              'на 10% в экране программы и повторите неделю.',
-        ),
-    };
+    final (title, message) = solo != null
+        ? (
+            'Упражнение записано',
+            '${day.slots[solo.$2].exercise.name}: ${sets.length} сетов '
+                'записано в журнал. Неделя программы не изменена.',
+          )
+        : switch (action) {
+            ProgressionAction.advanceWeek => _week >= program.weeks
+                ? (
+                    'Цикл завершён!',
+                    'Отдых ${program.restDaysAfter} дней, затем новый цикл '
+                        'с новыми якорями.',
+                  )
+                : _dayIndex < program.days.length - 1
+                    ? (
+                        'Неделя выполнена!',
+                        'Осталась тренировка «${program.days[_dayIndex + 1].name}» '
+                            'недели $_week. Неделя сменится после неё.',
+                      )
+                    : (
+                        'Неделя выполнена!',
+                        'Следующая неделя: ${_week + 1}. Веса вырастут по матрице.',
+                      ),
+            ProgressionAction.repeatWeek => (
+                'Неделя не завершена',
+                'Не все рабочие сеты сделаны. Повторите неделю $_week '
+                    'на следующей тренировке.',
+              ),
+            ProgressionAction.deload => (
+                'Пора на делоад',
+                '3 неудачи подряд. Снизьте якоря незавершённых упражнений '
+                    'на 10% в экране программы и повторите неделю.',
+              ),
+          };
+    if (solo == null) {
+      // Неделя программы растёт только после последнего дня недели.
+      final nextWeek = action == ProgressionAction.advanceWeek &&
+              _dayIndex >= program.days.length - 1
+          ? (_week + 1).clamp(1, program.weeks)
+          : _week;
+      await repo.setSetting('currentWeek:${program.id}', '$nextWeek');
+    }
+    if (!mounted) return;
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -276,7 +376,9 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
     final done = _setDone(slotIndex, setIndex);
     final scheme = slot.scheme;
     final String label;
-    if (scheme.matrix) {
+    if (setIndex >= scheme.sets) {
+      label = 'Доп. подход ${setIndex - scheme.sets + 1}';
+    } else if (scheme.matrix) {
       label = setIndex < scheme.sets - 3
           ? 'Разогрев ${setIndex + 1}'
           : 'Рабочий ${setIndex - (scheme.sets - 3) + 1}';
@@ -295,9 +397,71 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
           ? null
           : Text(
               'Факт: ${entry.weight == null ? 'свой вес' : '${_fmt(entry.weight!)} кг'}'
-              ' × ${entry.reps ?? '—'}',
+              ' × ${entry.reps ?? '—'}'
+              '${entry.forced ? ' • зачтено' : ''}',
             ),
       onTap: () => _logSet(slotIndex, setIndex, planned),
+    );
+  }
+
+  Widget _exerciseCard(int s, List<double?> weights) {
+    final slot = widget.program.days[_dayIndex].slots[s];
+    final extraCount = _extra[s] ?? 0;
+    final commentController = _commentControllers.putIfAbsent(
+        s, () => TextEditingController());
+    final workWeight = weights.length > 2 ? weights[2] : null;
+    return Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+            child: Text(
+              slot.exercise.name,
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+          ),
+          if (slot.weekOffset != 0)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text(
+                'Сдвиг недели ${slot.weekOffset > 0 ? '+' : ''}'
+                '${slot.weekOffset} → тренируется неделя '
+                '${_week + slot.weekOffset}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          if (slot.note != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text(
+                slot.note!,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          for (var i = 0; i < slot.scheme.sets + extraCount; i++)
+            _setRow(
+              s,
+              i,
+              i < weights.length ? weights[i] : workWeight,
+            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: TextField(
+              controller: commentController,
+              decoration: const InputDecoration(
+                labelText: 'Комментарий к упражнению',
+                isDense: true,
+              ),
+            ),
+          ),
+          TextButton.icon(
+            onPressed: () => setState(() => _extra[s] = extraCount + 1),
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('Добавить подход'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -305,7 +469,6 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
   Widget build(BuildContext context) {
     final program = widget.program;
     final resolved = resolveWeek(program, _week);
-    final day = program.days[_dayIndex];
     final restText =
         '${_restSeconds ~/ 60}:${(_restSeconds % 60).toString().padLeft(2, '0')}';
     if (program.days.isEmpty) {
@@ -316,7 +479,10 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: Text('Тренировка • неделя $_week')),
+      appBar: AppBar(
+          title: Text(widget.solo != null
+              ? 'Отдельно • неделя $_week'
+              : 'Тренировка • неделя $_week')),
       body: Column(
         children: [
           Padding(
@@ -340,25 +506,27 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
                     },
                   ),
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: DropdownButton<int>(
-                    value: _dayIndex,
-                    isExpanded: true,
-                    items: [
-                      for (var d = 0; d < program.days.length; d++)
-                        DropdownMenuItem(
-                            value: d, child: Text(program.days[d].name)),
-                    ],
-                    onChanged: (value) {
-                      if (value == null) return;
-                      setState(() {
-                        _dayIndex = value;
-                        _logs.clear();
-                      });
-                    },
+                if (widget.solo == null) ...[
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: DropdownButton<int>(
+                      value: _dayIndex,
+                      isExpanded: true,
+                      items: [
+                        for (var d = 0; d < program.days.length; d++)
+                          DropdownMenuItem(
+                              value: d, child: Text(program.days[d].name)),
+                      ],
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setState(() {
+                          _dayIndex = value;
+                          _logs.clear();
+                        });
+                      },
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -384,31 +552,8 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                for (var s = 0; s < day.slots.length; s++)
-                  Card(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-                          child: Text(
-                            day.slots[s].exercise.name,
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                        ),
-                        if (day.slots[s].note != null)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            child: Text(
-                              day.slots[s].note!,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
-                        for (var i = 0; i < day.slots[s].scheme.sets; i++)
-                          _setRow(s, i, resolved[_dayIndex][s].weights[i]),
-                      ],
-                    ),
-                  ),
+                for (final s in _visibleSlots)
+                  _exerciseCard(s, resolved[_dayIndex][s].weights),
               ],
             ),
           ),

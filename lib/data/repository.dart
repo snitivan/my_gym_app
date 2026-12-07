@@ -13,6 +13,7 @@ class LoggedSet {
     this.plannedWeight,
     this.weight,
     this.reps,
+    this.forced = false,
   });
 
   final String exerciseId;
@@ -20,6 +21,9 @@ class LoggedSet {
   final double? plannedWeight;
   final double? weight;
   final int? reps;
+
+  /// Зачёт выполненным при меньшем числе повторений (галочка).
+  final bool forced;
 }
 
 class GymRepository {
@@ -111,6 +115,7 @@ class GymRepository {
     required DateTime date,
     String notes = '',
     required List<LoggedSet> sets,
+    Map<String, String> comments = const {},
   }) {
     return db.transaction(() async {
       final workoutId = await db.into(db.workouts).insert(WorkoutsCompanion.insert(
@@ -128,11 +133,88 @@ class GymRepository {
               plannedWeight: Value(set.plannedWeight),
               weight: Value(set.weight),
               reps: Value(set.reps),
+              forced: Value(set.forced),
+            ));
+      }
+      for (final entry in comments.entries) {
+        if (entry.value.trim().isEmpty) continue;
+        await db.into(db.exerciseComments).insert(
+            ExerciseCommentsCompanion.insert(
+              workoutId: workoutId,
+              exerciseId: entry.key,
+              comment: entry.value.trim(),
             ));
       }
       return workoutId;
     });
   }
+
+  Future<Map<String, String>> commentsForWorkout(int workoutId) async {
+    final rows = await (db.select(db.exerciseComments)
+          ..where((t) => t.workoutId.equals(workoutId)))
+        .get();
+    return {for (final r in rows) r.exerciseId: r.comment};
+  }
+
+  Future<void> deleteWorkout(int id) async {
+    await (db.delete(db.setLogs)..where((t) => t.workoutId.equals(id))).go();
+    await (db.delete(db.exerciseComments)
+          ..where((t) => t.workoutId.equals(id)))
+        .go();
+    await (db.delete(db.workouts)..where((t) => t.id.equals(id))).go();
+  }
+
+  Future<void> clearWorkouts() async {
+    await db.delete(db.setLogs).go();
+    await db.delete(db.exerciseComments).go();
+    await db.delete(db.workouts).go();
+  }
+
+  Future<void> updateWorkoutMeta(int id,
+      {DateTime? date, String? notes}) async {
+    await (db.update(db.workouts)..where((t) => t.id.equals(id))).write(
+        WorkoutsCompanion(
+      date: date == null ? const Value.absent() : Value(date),
+      notes: notes == null ? const Value.absent() : Value(notes),
+    ));
+  }
+
+  Future<void> updateSetLog(int id,
+      {double? weight, int? reps, bool? forced}) async {
+    await (db.update(db.setLogs)..where((t) => t.id.equals(id))).write(
+        SetLogsCompanion(
+      weight: Value(weight),
+      reps: Value(reps),
+      forced: forced == null ? const Value.absent() : Value(forced),
+    ));
+  }
+
+  Future<int> addMaxTest({
+    required String exerciseId,
+    required double weight,
+    required int reps,
+    required DateTime date,
+    String note = '',
+  }) =>
+      db.into(db.maxTests).insert(MaxTestsCompanion.insert(
+            exerciseId: exerciseId,
+            weight: weight,
+            reps: reps,
+            date: date,
+            note: Value(note),
+          ));
+
+  Future<List<MaxTestRow>> maxTests({String? exerciseId}) {
+    final query = db.select(db.maxTests)
+      ..orderBy([(t) => OrderingTerm.desc(t.date)]);
+    if (exerciseId != null) {
+      query.where((t) => t.exerciseId.equals(exerciseId));
+    }
+    return query.get();
+  }
+
+  Future<void> deleteMaxTest(int id) =>
+      (db.delete(db.maxTests)..where((t) => t.id.equals(id))).go();
 
   Future<List<WorkoutRow>> workouts({String? programId}) {
     final query = db.select(db.workouts)

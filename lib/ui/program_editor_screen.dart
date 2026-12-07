@@ -113,6 +113,7 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
               slotIndex: ref.$2,
               fraction: slot.percentOf!.fraction),
       note: slot.note,
+      weekOffset: slot.weekOffset,
     );
   }
 
@@ -310,6 +311,8 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
     final anchorController =
         _newController(initialAnchor == null ? '' : _fmt(initialAnchor));
     final noteController = _newController(initial?.note ?? '');
+    final offsetController =
+        _newController((initial?.weekOffset ?? 0).toString());
     final initialPercent = initial?.percentOf;
     var usePercent = initialPercent != null;
     (int, int)? percentSource = initialPercent == null
@@ -398,6 +401,15 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
                       decoration:
                           const InputDecoration(labelText: 'Заметка'),
                     ),
+                    TextField(
+                      controller: offsetController,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(signed: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Сдвиг недели упражнения',
+                        helperText: '0 — неделя программы; +2 — на 2 недели вперёд',
+                      ),
+                    ),
                     CheckboxListTile(
                       value: usePercent,
                       contentPadding: EdgeInsets.zero,
@@ -471,12 +483,15 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
           fraction: fraction);
     }
     final note = noteController.text.trim();
-    final result = ExerciseSlot(      exercise: exercise,
+    final result = ExerciseSlot(
+      exercise: exercise,
       scheme: scheme,
       anchor: anchor,
       overrides: initial?.overrides ?? const {},
       percentOf: percent,
       note: note.isEmpty ? null : note,
+      weekOffset:
+          int.tryParse(offsetController.text.trim()) ?? initial?.weekOffset ?? 0,
     );
     return result;
   }

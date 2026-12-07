@@ -67,6 +67,7 @@ class ExerciseSlot {
     this.overrides = const {},
     this.percentOf,
     this.note,
+    this.weekOffset = 0,
   });
 
   final Exercise exercise;
@@ -78,6 +79,10 @@ class ExerciseSlot {
   final MatrixOverrides overrides;
   final PercentRef? percentOf;
   final String? note;
+
+  /// Индивидуальный сдвиг недели упражнения относительно недели программы
+  /// (упражнения могут прогрессировать в разном темпе).
+  final int weekOffset;
 
   WeightMatrix get matrix => WeightMatrix(
         anchor: anchor ?? 0,
@@ -123,7 +128,7 @@ class SlotPrescription {
 }
 
 /// Расчёт весов всех упражнений программы на заданную неделю.
-List<List<SlotPrescription>> resolveWeek(Program program, int week) {
+List<List<SlotPrescription>> resolveWeek(Program program, int programWeek) {
   MatrixColumn columnForSet(int setIndex) => setIndex == 0
       ? MatrixColumn.warmup1
       : setIndex == 1
@@ -132,6 +137,7 @@ List<List<SlotPrescription>> resolveWeek(Program program, int week) {
 
   List<double?> weightsFor(int dayIndex, int slotIndex) {
     final slot = program.days[dayIndex].slots[slotIndex];
+    final week = programWeek + slot.weekOffset;
     final ref = slot.percentOf;
     final List<double?> base;
     if (ref != null) {

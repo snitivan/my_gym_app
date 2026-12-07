@@ -38,13 +38,19 @@ Program _program() => Program(
 void main() {
   late AppDatabase db;
 
-  Future<void> pumpWorkout(WidgetTester tester, {int week = 5}) async {
+  Future<void> pumpWorkout(WidgetTester tester,
+      {int week = 5, int day = 0}) async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);
+    tester.view.physicalSize = const Size(800, 2200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(ProviderScope(
       overrides: [databaseProvider.overrideWithValue(db)],
       child: MaterialApp(
-        home: WorkoutScreen(program: _program(), initialWeek: week),
+        home: WorkoutScreen(
+            program: _program(), initialWeek: week, initialDayIndex: day),
       ),
     ));
     await tester.pump();
@@ -56,6 +62,7 @@ void main() {
     await tester.ensureVisible(finder);
     await tester.tap(finder);
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Сохранить'));
     await tester.pump();
   }
@@ -95,9 +102,33 @@ void main() {
     expect(await db.select(db.setLogs).get(), hasLength(15)); // 3 упр × 5 сетов
   });
 
-  testWidgets('все рабочие сеты → следующая неделя', (tester) async {
+  testWidgets('после понедельника последней недели цикл ещё не завершён',
+      (tester) async {
     await pumpWorkout(tester);
     for (final weight in ['107', '85', '75']) {
+      for (var n = 1; n <= 3; n++) {
+        await logSet(tester, 'Рабочий $n • $weight кг');
+      }
+    }
+
+    await tester.tap(find.text('Завершить тренировку'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('Неделя выполнена!'), findsOneWidget);
+    expect(find.textContaining('Осталась тренировка «Пятница»'), findsOneWidget);
+    final setting = await (db.select(db.settings)
+          ..where((t) => t.key.equals('currentWeek:workout-test')))
+        .getSingleOrNull();
+    expect(setting?.value, '5');
+
+    // гасим таймер отдыха (рабочие = 300 сек), чтобы не осталось pending-таймеров
+    await tester.pump(const Duration(seconds: 301));
+  });
+
+  testWidgets('после пятницы последней недели неделя сменяется', (tester) async {
+    await pumpWorkout(tester, day: 1);
+    for (final weight in ['125', '100', '20', '97']) {
       for (var n = 1; n <= 3; n++) {
         await logSet(tester, 'Рабочий $n • $weight кг');
       }
@@ -114,7 +145,6 @@ void main() {
         .getSingleOrNull();
     expect(setting?.value, '6');
 
-    // гасим таймер отдыха, чтобы не осталось pending-таймеров
-    await tester.pump(const Duration(seconds: 181));
+    await tester.pump(const Duration(seconds: 301));
   });
 }

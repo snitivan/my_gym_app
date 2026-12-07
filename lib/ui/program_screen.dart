@@ -146,6 +146,18 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
     });
   }
 
+  Future<void> _openSolo(int d, int s) async {
+    final saved = await ref
+        .read(repositoryProvider)
+        .setting('currentWeek:${_program.id}');
+    final week = int.tryParse(saved ?? '') ?? 1;
+    if (!mounted) return;
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => WorkoutScreen(
+          program: _program, initialWeek: week, solo: (d, s)),
+    ));
+  }
+
   Future<void> _openWorkout() async {
     final saved = await ref
         .read(repositoryProvider)
@@ -320,6 +332,11 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
                 Expanded(
                   child: Text(slot.exercise.name,
                       style: Theme.of(context).textTheme.titleSmall),
+                ),
+                IconButton(
+                  tooltip: 'Тренировать отдельно',
+                  icon: const Icon(Icons.play_circle_outline, size: 20),
+                  onPressed: () => _openSolo(d, s),
                 ),
                 if (slot.percentOf == null)
                   TextButton.icon(

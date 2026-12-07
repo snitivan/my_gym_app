@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'history_screen.dart';
+import 'max_screen.dart';
 import 'programs_screen.dart';
 import 'records_screen.dart';
 import 'settings_screen.dart';
@@ -24,6 +25,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ProgramsScreen(),
           HistoryScreen(),
           RecordsScreen(),
+          MaxScreen(),
           SettingsScreen(),
         ],
       ),
@@ -35,6 +37,7 @@ class _HomeScreenState extends State<HomeScreen> {
           NavigationDestination(icon: Icon(Icons.history), label: 'История'),
           NavigationDestination(
               icon: Icon(Icons.emoji_events), label: 'Рекорды'),
+          NavigationDestination(icon: Icon(Icons.calculate), label: '1RM'),
           NavigationDestination(icon: Icon(Icons.settings), label: 'Настройки'),
         ],
       ),

@@ -46,7 +46,8 @@ void main() {
     await tester.tap(find.text('Восстановить из JSON-текста'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.enterText(find.byType(TextField), json);
+    await tester.enterText(
+        find.widgetWithText(TextField, '{"version": 1, ...}'), json);
     await tester.tap(find.text('Далее'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -78,7 +79,10 @@ void main() {
     await tester.tap(find.text('Восстановить из ссылки (LAN)'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.enterText(find.byType(TextField), 'http://127.0.0.1:1/b.json');
+    await tester.enterText(
+        find.widgetWithText(
+            TextField, 'http://192.168.3.50:8080/backup_2026_extra.json'),
+        'http://127.0.0.1:1/b.json');
     await tester.tap(find.text('Отмена'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
