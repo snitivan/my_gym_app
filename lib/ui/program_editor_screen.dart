@@ -495,6 +495,14 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
     return ListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
+      onTap: () async {
+        final updated = await _slotDialog(
+          initial: slot,
+          dayIndex: d,
+          slotIndex: s,
+        );
+        if (updated != null) _updateSlot(d, s, updated);
+      },
       title: Text(slot.exercise.name),
       subtitle: Text(
         '${_schemeLabel(slot.scheme)}'
@@ -588,8 +596,9 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
             ],
           ),
           Text(
-            'Зажмите упражнение и перетащите в другой день (список '
-            'прокручивается сам у краёв). Либо меню «…» → «Перенести в день…».',
+            'Тап по упражнению — изменить. Зажмите и перетащите в другой '
+            'день (список прокручивается сам у краёв). Либо меню «…» → '
+            '«Перенести в день…».',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 8),

@@ -143,4 +143,82 @@ void main() {
     expect(saved.days[0].slots, isEmpty);
     expect(saved.days[1].slots.map((s) => s.exercise.id), ['squat', 'bench']);
   });
+
+  testWidgets('редактор: изменение якоря упражнения через меню', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    const program = Program(
+      id: 'edit-test',
+      name: 'Тест изменения',
+      weeks: 13,
+      days: [
+        ProgramDay(name: 'День 1', slots: [
+          ExerciseSlot(
+              exercise: Exercises.bench,
+              scheme: SetScheme.matrix5x5,
+              anchor: 80),
+        ]),
+      ],
+    );
+    await tester.pumpWidget(ProviderScope(
+      overrides: [databaseProvider.overrideWithValue(db)],
+      child: const MaterialApp(home: ProgramEditorScreen(program: program)),
+    ));
+    await tester.pump();
+
+    await tester.tap(find.byType(PopupMenuButton<String>).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Изменить'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // поле якоря содержит 80 → меняем на 85
+    final anchorField =
+        find.widgetWithText(TextField, 'Якорь: рабочий вес 5-й недели, кг');
+    expect(anchorField, findsOneWidget);
+    await tester.enterText(anchorField, '85');
+    await tester.tap(find.text('Сохранить'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.textContaining('якорь 85'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Сохранить'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    final rows = await db.select(db.programs).get();
+    final saved = decodeProgram(rows.single.structureJson);
+    expect(saved.days[0].slots[0].anchor, 85);
+  });
+
+  testWidgets('редактор: тап по упражнению открывает изменение', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    const program = Program(
+      id: 'tap-test',
+      name: 'Тест тапа',
+      weeks: 13,
+      days: [
+        ProgramDay(name: 'День 1', slots: [
+          ExerciseSlot(
+              exercise: Exercises.bench,
+              scheme: SetScheme.matrix5x5,
+              anchor: 80),
+        ]),
+      ],
+    );
+    await tester.pumpWidget(ProviderScope(
+      overrides: [databaseProvider.overrideWithValue(db)],
+      child: const MaterialApp(home: ProgramEditorScreen(program: program)),
+    ));
+    await tester.pump();
+
+    await tester.tap(find.text('Жим лёжа'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+        find.widgetWithText(TextField, 'Якорь: рабочий вес 5-й недели, кг'),
+        findsOneWidget);
+  });
 }
