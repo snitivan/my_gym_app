@@ -102,7 +102,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
-  testWidgets('таймер 3/5 мин и отключение при блокировке экрана',
+  testWidgets('таймер 3/5 мин продолжает идти в фоне и при блокировке',
       (tester) async {
     await pumpWorkout(tester);
     await logSet(tester, 'Разогрев 1 • 68 кг');
@@ -112,9 +112,11 @@ void main() {
     await logSet(tester, 'Рабочий 1 • 85 кг');
     expect(find.text('Отдых 5:00'), findsOneWidget);
 
+    // уход в фон: отсчёт не сбрасывается и продолжается (кадры в фоне не
+    // рисуются, поэтому проверяем отображение после возврата)
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     await tester.pump();
-    expect(find.textContaining('Отдых'), findsNothing);
+    await tester.pump(const Duration(seconds: 60));
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     await tester.pump();
     tester.binding
@@ -123,6 +125,11 @@ void main() {
     tester.binding
         .handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
+    expect(find.text('Отдых 4:00'), findsOneWidget);
+
+    // гасим остаток, чтобы не осталось pending-таймеров
+    await tester.pump(const Duration(seconds: 241));
+    expect(find.textContaining('Отдых'), findsNothing);
   });
 
   testWidgets('зачёт с меньшими повторами и дополнительный подход',

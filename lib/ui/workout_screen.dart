@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -50,6 +51,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
   final Map<int, TextEditingController> _commentControllers = {};
   Timer? _restTimer;
   int _restSeconds = 0;
+  DateTime? _restEndsAt;
   int _restWarmup = 180;
   int _restWork = 300;
   // Контроллеры диалогов живут до dispose экрана: диалог ещё анимируется
@@ -89,12 +91,11 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Блокировка экрана / уход из приложения — таймер отключается.
-    if (state != AppLifecycleState.resumed) {
-      _restTimer?.cancel();
-      if (mounted && _restSeconds != 0) {
-        setState(() => _restSeconds = 0);
-      }
+    // Таймер НЕ останавливается в фоне и при блокировке экрана: отсчёт привязан
+    // к настенному времени, при возврате синхронизируем отображение.
+    if (state == AppLifecycleState.resumed && _restEndsAt != null) {
+      _syncRest();
+      _ensureTicker();
     }
   }
 
@@ -170,16 +171,29 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
   }
 
   void _startRest({required bool work}) {
+    final seconds = work ? _restWork : _restWarmup;
+    _restEndsAt = clock.now().add(Duration(seconds: seconds));
+    setState(() => _restSeconds = seconds);
+    _ensureTicker();
+  }
+
+  void _ensureTicker() {
     _restTimer?.cancel();
-    setState(() => _restSeconds = work ? _restWork : _restWarmup);
-    _restTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_restSeconds <= 1) {
-        timer.cancel();
-        setState(() => _restSeconds = 0);
-      } else {
-        setState(() => _restSeconds--);
-      }
-    });
+    _restTimer = Timer.periodic(const Duration(seconds: 1), (_) => _syncRest());
+  }
+
+  void _syncRest() {
+    final endsAt = _restEndsAt;
+    if (endsAt == null) return;
+    final remaining =
+        (endsAt.difference(clock.now()).inMilliseconds / 1000).ceil();
+    if (remaining <= 0) {
+      _restTimer?.cancel();
+      _restEndsAt = null;
+      if (mounted) setState(() => _restSeconds = 0);
+    } else if (mounted && remaining != _restSeconds) {
+      setState(() => _restSeconds = remaining);
+    }
   }
 
   String _fmt(double v) =>
@@ -541,6 +555,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
                   TextButton(
                     onPressed: () {
                       _restTimer?.cancel();
+                      _restEndsAt = null;
                       setState(() => _restSeconds = 0);
                     },
                     child: const Text('Пропустить'),
