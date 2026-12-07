@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/backup.dart';
+import '../data/fetch_text.dart';
 import '../data/file_pick.dart';
 import '../data/file_save.dart';
 import 'providers.dart';
@@ -128,6 +129,47 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     await _import(text);
   }
 
+  Future<void> _restoreFromUrl() async {
+    final controller = _newController();
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Ссылка на JSON-бэкап'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'URL',
+            hintText: 'http://192.168.3.50:8080/backup_2026_extra.json',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Восстановить'),
+          ),
+        ],
+      ),
+    );
+    final url = controller.text.trim();
+    if (saved != true || url.isEmpty) return;
+    String text;
+    try {
+      text = await fetchText(url);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось скачать бэкап: $e')),
+      );
+      return;
+    }
+    await _import(text);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -156,6 +198,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               onTap: _restoreFromFile,
             ),
           ),
+          if (!kIsWeb)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.link),
+                title: const Text('Восстановить из ссылки (LAN)'),
+                subtitle: const Text(
+                    'Бэкап, раздаваемый компьютером в локальной сети'),
+                onTap: _restoreFromUrl,
+              ),
+            ),
           const SizedBox(height: 8),
           Text(
             'Восстановление полностью заменяет текущие данные. '
