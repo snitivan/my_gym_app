@@ -8,6 +8,7 @@ import '../core/program.dart';
 import '../core/progression.dart';
 import '../data/database.dart';
 import '../data/repository.dart';
+import '../data/rest_notification.dart';
 import 'providers.dart';
 
 class _SetEntry {
@@ -103,6 +104,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _restTimer?.cancel();
+    cancelRestEnd();
     for (final controller in _dialogControllers) {
       controller.dispose();
     }
@@ -175,6 +177,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
     _restEndsAt = clock.now().add(Duration(seconds: seconds));
     setState(() => _restSeconds = seconds);
     _ensureTicker();
+    scheduleRestEnd(_restEndsAt!);
   }
 
   void _ensureTicker() {
@@ -190,6 +193,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
     if (remaining <= 0) {
       _restTimer?.cancel();
       _restEndsAt = null;
+      cancelRestEnd();
       if (mounted) setState(() => _restSeconds = 0);
     } else if (mounted && remaining != _restSeconds) {
       setState(() => _restSeconds = remaining);
@@ -323,6 +327,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
       sets: sets,
       comments: comments,
     );
+    cancelRestEnd();
     ref.invalidate(programsProvider);
 
     final (title, message) = solo != null
@@ -556,6 +561,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
                     onPressed: () {
                       _restTimer?.cancel();
                       _restEndsAt = null;
+                      cancelRestEnd();
                       setState(() => _restSeconds = 0);
                     },
                     child: const Text('Пропустить'),

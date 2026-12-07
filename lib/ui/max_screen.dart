@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/presets.dart';
+import '../core/program.dart';
 import '../core/records.dart';
 import '../data/database.dart';
 import 'providers.dart';
@@ -126,6 +127,90 @@ class _MaxScreenState extends ConsumerState<MaxScreen> {
     await _loadTests();
   }
 
+  Future<void> _applyAnchor(double anchor) async {
+    final repo = ref.read(repositoryProvider);
+    final programs = await repo.programs();
+    if (!mounted) return;
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text(
+            'Якорь ${_fmt(anchor)} кг для «${_exerciseName(_exerciseId)}»'),
+        children: [
+          for (final p in programs)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, p.id),
+              child: Text(p.name),
+            ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, '__new__'),
+            child: const Text('Новая программа (этап 1)'),
+          ),
+        ],
+      ),
+    );
+    if (choice == null) return;
+    if (choice == '__new__') {
+      final preset = StagePresets.stage1;
+      final program = Program(
+        id: 'anchor-${DateTime.now().millisecondsSinceEpoch}',
+        name: 'Из замера: ${_exerciseName(_exerciseId)}',
+        weeks: preset.weeks,
+        restDaysAfter: preset.restDaysAfter,
+        description: preset.description,
+        days: [
+          for (final day in preset.days)
+            ProgramDay(name: day.name, slots: [
+              for (final slot in day.slots)
+                ExerciseSlot(
+                  exercise: slot.exercise,
+                  scheme: slot.scheme,
+                  anchor:
+                      slot.exercise.id == _exerciseId ? anchor : slot.anchor,
+                  overrides: slot.overrides,
+                  percentOf: slot.percentOf,
+                  note: slot.note,
+                  weekOffset: slot.weekOffset,
+                ),
+            ]),
+        ],
+      );
+      await repo.saveProgram(program, versionLabel: 'якорь из замера');
+    } else {
+      final program = programs.firstWhere((p) => p.id == choice);
+      final updated = Program(
+        id: program.id,
+        name: program.name,
+        weeks: program.weeks,
+        restDaysAfter: program.restDaysAfter,
+        description: program.description,
+        days: [
+          for (final day in program.days)
+            ProgramDay(name: day.name, slots: [
+              for (final slot in day.slots)
+                slot.exercise.id == _exerciseId && slot.scheme.matrix
+                    ? ExerciseSlot(
+                        exercise: slot.exercise,
+                        scheme: slot.scheme,
+                        anchor: anchor,
+                        overrides: slot.overrides,
+                        percentOf: slot.percentOf,
+                        note: slot.note,
+                        weekOffset: slot.weekOffset,
+                      )
+                    : slot,
+            ]),
+        ],
+      );
+      await repo.saveProgram(updated, versionLabel: 'якорь из замера');
+    }
+    ref.invalidate(programsProvider);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Якорь ${_fmt(anchor)} кг применён')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final weight = _weight;
@@ -194,6 +279,43 @@ class _MaxScreenState extends ConsumerState<MaxScreen> {
               ),
             ),
           ),
+          if (valid) ...[
+            const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Якорь матрицы (максимум на 5 повторений)',
+                        style: Theme.of(context).textTheme.titleSmall),
+                    const SizedBox(height: 8),
+                    Text(
+                      reps == 5
+                          ? 'Замер 5RM: ${_fmt(weight)} кг — это и есть якорь '
+                              '(рабочий вес 3×5 на 5-й неделе).'
+                          : 'Расчётный 5RM из замера на $reps повторений: '
+                              '${_fmt(anchorFromTest(weight, reps))} кг.',
+                    ),
+                    Text('Якорь: ${_fmt(anchorFromTest(weight, reps))} кг'),
+                    const SizedBox(height: 8),
+                    FilledButton.tonal(
+                      onPressed: () =>
+                          _applyAnchor(anchorFromTest(weight, reps)),
+                      child: const Text('Применить как якорь'),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Запишите замер кнопкой «Замер» ниже, затем примените '
+                      'якорь к упражнению в существующей программе или '
+                      'создайте новую программу этапа 1.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           Row(
             children: [

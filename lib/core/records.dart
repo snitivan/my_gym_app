@@ -17,6 +17,14 @@ double epley1Rm(double weight, int reps) {
   return weight * (1 + reps / 30.0);
 }
 
+/// Якорь матрицы (рабочий вес 3×5 на 5-й неделе) из замера:
+/// при 5 повторениях — сам вес (5RM), иначе оценка 5RM из расчётного 1RM
+/// по обратной формуле Эпли.
+double anchorFromTest(double weight, int reps) {
+  if (reps == 5) return weight;
+  return epley1Rm(weight, reps) / (1 + 5 / 30.0);
+}
+
 /// Расчётный 1RM по Бжицки: w × 36 / (37 − r); точен до ~10 повторений.
 double brzycki1Rm(double weight, int reps) {
   if (reps < 1 || reps >= 37) {
