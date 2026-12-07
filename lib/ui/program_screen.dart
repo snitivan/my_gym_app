@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/matrix.dart';
 import '../core/program.dart';
 import '../core/serialization.dart';
+import '../data/excel_export.dart';
+import '../data/file_save.dart';
 import 'providers.dart';
 import 'program_editor_screen.dart';
 import 'workout_screen.dart';
@@ -101,6 +103,17 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
       }
       return _copySlot(slot, overrides: overrides);
     }));
+  }
+
+  Future<void> _exportExcel() async {
+    final bytes = exportProgramXlsx(_program);
+    final safeName =
+        _program.name.replaceAll(RegExp(r'[^\wа-яА-ЯёЁ -]'), '_');
+    final path = await saveBytes(bytes, '$safeName.xlsx');
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Excel сохранён: $path')),
+    );
   }
 
   Future<void> _openEditor() async {
@@ -352,6 +365,11 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
         title: Text(_program.name),
         actions: [
           IconButton(
+            onPressed: _exportExcel,
+            icon: const Icon(Icons.download),
+            tooltip: 'Экспорт в Excel',
+          ),
+          IconButton(
             onPressed: _openEditor,
             icon: const Icon(Icons.edit),
             tooltip: 'Редактор / комбинатор',
@@ -393,16 +411,6 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
               ),
             ],
           ),
-          if (_program.daysPerWeek != null &&
-              _program.daysPerWeek! < _program.days.length)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                'Комбинатор: ${_program.daysPerWeek} дн./нед — '
-                'дни ротуются по неделям',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
           for (var d = 0; d < _program.days.length; d++) ...[
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),

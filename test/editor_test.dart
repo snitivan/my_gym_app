@@ -2,6 +2,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:my_gym_app/core/presets.dart';
 import 'package:my_gym_app/core/program.dart';
 import 'package:my_gym_app/core/serialization.dart';
 import 'package:my_gym_app/data/database.dart';
@@ -52,5 +53,52 @@ void main() {
     expect(saved.days[0].slots.length, 1);
     expect(saved.days[0].slots[0].exercise.id, 'squat');
     expect(saved.days[0].slots[0].scheme.matrix, isTrue);
+  });
+
+  testWidgets('редактор: перенос упражнения между днями через меню',
+      (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    const program = Program(
+      id: 'move-test',
+      name: 'Тест переноса',
+      weeks: 13,
+      days: [
+        ProgramDay(name: 'День 1', slots: [
+          ExerciseSlot(exercise: Exercises.squat, scheme: SetScheme.matrix5x5),
+          ExerciseSlot(exercise: Exercises.bench, scheme: SetScheme.matrix5x5),
+        ]),
+        ProgramDay(name: 'День 2', slots: [
+          ExerciseSlot(
+              exercise: Exercises.deadlift, scheme: SetScheme.matrix5x5),
+        ]),
+      ],
+    );
+    await tester.pumpWidget(ProviderScope(
+      overrides: [databaseProvider.overrideWithValue(db)],
+      child: const MaterialApp(home: ProgramEditorScreen(program: program)),
+    ));
+    await tester.pump();
+
+    // меню первого упражнения дня 1 → «Перенести в день…» → День 2
+    await tester.tap(find.byType(PopupMenuButton<String>).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Перенести в день…'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('День 2').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.tap(find.byTooltip('Сохранить'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final rows = await db.select(db.programs).get();
+    final saved = decodeProgram(rows.single.structureJson);
+    expect(saved.days[0].slots.map((s) => s.exercise.id), ['bench']);
+    expect(saved.days[1].slots.map((s) => s.exercise.id),
+        ['deadlift', 'squat']);
   });
 }

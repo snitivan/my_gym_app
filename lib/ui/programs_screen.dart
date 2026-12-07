@@ -73,8 +73,7 @@ class ProgramsScreen extends ConsumerWidget {
                   child: ListTile(
                     title: Text(program.name),
                     subtitle: Text(
-                        '${program.weeks} нед. • ${program.days.length} дн./нед'
-                        '${program.daysPerWeek != null ? ' • тренируется ${program.daysPerWeek}' : ''}'),
+                        '${program.weeks} нед. • ${program.days.length} дн./нед'),
                     onTap: () => Navigator.of(context).push(MaterialPageRoute(
                       builder: (_) => ProgramScreen(program: program),
                     )),

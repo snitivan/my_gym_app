@@ -95,41 +95,6 @@ void main() {
     expect(await db.select(db.setLogs).get(), hasLength(15)); // 3 упр × 5 сетов
   });
 
-  testWidgets('ротация: неделя 2 = пятница + понедельник, процентный присед',
-      (tester) async {
-    final p = Program(
-      id: 'rot-workout',
-      name: 'Этап 2 ротация',
-      weeks: 12,
-      daysPerWeek: 2,
-      days: [
-        for (final day in StagePresets.stage2.days)
-          ProgramDay(name: day.name, slots: [
-            for (final slot in day.slots)
-              ExerciseSlot(
-                exercise: slot.exercise,
-                scheme: slot.scheme,
-                anchor: slot.exercise.id == 'squat' ? 100 : null,
-                percentOf: slot.percentOf,
-                note: slot.note,
-              ),
-          ]),
-      ],
-    );
-    db = AppDatabase.forTesting(NativeDatabase.memory());
-    addTearDown(db.close);
-    await tester.pumpWidget(ProviderScope(
-      overrides: [databaseProvider.overrideWithValue(db)],
-      child: MaterialApp(
-          home: WorkoutScreen(program: p, initialWeek: 2, initialDayIndex: 2)),
-    ));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-
-    expect(find.text('Пятница'), findsOneWidget);
-    expect(find.textContaining('Рабочий 1 • 69 кг'), findsOneWidget);
-  });
-
   testWidgets('все рабочие сеты → следующая неделя', (tester) async {
     await pumpWorkout(tester);
     for (final weight in ['107', '85', '75']) {

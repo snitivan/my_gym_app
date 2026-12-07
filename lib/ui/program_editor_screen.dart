@@ -50,8 +50,6 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
 
   Program _rebuild({
     int? weeks,
-    int? daysPerWeek,
-    bool allDays = false,
     List<ProgramDay>? days,
   }) =>
       Program(
@@ -62,7 +60,6 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
         weeks: weeks ?? _program.weeks,
         restDaysAfter: _program.restDaysAfter,
         description: _program.description,
-        daysPerWeek: allDays ? null : (daysPerWeek ?? _program.daysPerWeek),
         days: days ?? _program.days,
       );
 
@@ -108,11 +105,64 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
     final days = _remap(_program.days,
         (d, s) => d == i ? null : d > i ? (d - 1, s) : (d, s));
     days.removeAt(i);
-    var k = _program.daysPerWeek;
-    if (k != null && k > days.length) k = days.length;
-    setState(() =>
-        _program = _rebuild(days: days, daysPerWeek: k, allDays: days.isEmpty));
+    setState(() => _program = _rebuild(days: days));
   }
+
+  /// Перенос упражнения между днями (или внутри дня) с remap percentOf.
+  void _moveSlot(int fd, int fs, int td, int ts) {
+    if (fd == td && (fs == ts || fs == ts - 1)) return;
+    final days = _program.days;
+    final slot = days[fd].slots[fs];
+    var insert = ts;
+    if (fd == td && fs < ts) insert--;
+    final newDays = [
+      for (var d = 0; d < days.length; d++)
+        ProgramDay(name: days[d].name, slots: [...days[d].slots]),
+    ];
+    newDays[fd].slots.removeAt(fs);
+    newDays[td].slots.insert(insert, slot);
+
+    (int, int) mapOld(int d, int s) {
+      if (d == fd && s == fs) return (td, insert);
+      var ns = s;
+      if (d == fd && s > fs) ns--;
+      if (d == td && ns >= insert) ns++;
+      return (d, ns);
+    }
+
+    final byNewCoord = <(int, int), ExerciseSlot>{};
+    for (var d = 0; d < days.length; d++) {
+      for (var s = 0; s < days[d].slots.length; s++) {
+        final old = days[d].slots[s];
+        final ref = old.percentOf;
+        byNewCoord[mapOld(d, s)] = ref == null
+            ? old
+            : _slotWithRef(old, mapOld(ref.dayIndex, ref.slotIndex));
+      }
+    }
+    setState(() => _program = _rebuild(days: [
+          for (var d = 0; d < newDays.length; d++)
+            ProgramDay(name: newDays[d].name, slots: [
+              for (var s = 0; s < newDays[d].slots.length; s++)
+                byNewCoord[(d, s)]!,
+            ]),
+        ]));
+  }
+
+  Future<int?> _pickDay(int exclude) => showDialog<int>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: const Text('Перенести в день'),
+          children: [
+            for (var d = 0; d < _program.days.length; d++)
+              if (d != exclude)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(ctx, d),
+                  child: Text(_program.days[d].name),
+                ),
+          ],
+        ),
+      );
 
   void _swapSlots(int d, int a, int b) {
     final days = _remap(
@@ -415,11 +465,61 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
     Navigator.of(context).pop();
   }
 
+  Widget _slotTile(int d, int s) {
+    final slot = _program.days[d].slots[s];
+    return ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      title: Text(slot.exercise.name),
+      subtitle: Text(
+        '${_schemeLabel(slot.scheme)}'
+        '${slot.anchor != null ? ' • якорь ${_fmt(slot.anchor!)}' : ''}'
+        '${slot.percentOf != null ? ' • ${(slot.percentOf!.fraction * 100).round()}% от другого' : ''}',
+      ),
+      trailing: PopupMenuButton<String>(
+        onSelected: (action) async {
+          switch (action) {
+            case 'edit':
+              final updated = await _slotDialog(
+                initial: slot,
+                dayIndex: d,
+                slotIndex: s,
+              );
+              if (updated != null) _updateSlot(d, s, updated);
+            case 'up':
+              _swapSlots(d, s - 1, s);
+            case 'down':
+              _swapSlots(d, s, s + 1);
+            case 'move':
+              final target = await _pickDay(d);
+              if (target != null) {
+                _moveSlot(d, s, target, _program.days[target].slots.length);
+              }
+            case 'delete':
+              _deleteSlot(d, s);
+          }
+        },
+        itemBuilder: (ctx) => [
+          const PopupMenuItem(value: 'edit', child: Text('Изменить')),
+          PopupMenuItem(
+              value: 'up', enabled: s > 0, child: const Text('Выше')),
+          PopupMenuItem(
+              value: 'down',
+              enabled: s < _program.days[d].slots.length - 1,
+              child: const Text('Ниже')),
+          PopupMenuItem(
+              value: 'move',
+              enabled: _program.days.length > 1,
+              child: const Text('Перенести в день…')),
+          const PopupMenuItem(value: 'delete', child: Text('Удалить')),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final days = _program.days;
-    final k = _program.daysPerWeek;
-    final rotation = k != null && k < days.length;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Редактор программы'),
@@ -460,29 +560,12 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
               ),
             ],
           ),
-          DropdownButton<int?>(
-            value: rotation ? k : null,
-            isExpanded: true,
-            items: [
-              DropdownMenuItem(value: null, child: Text('Все дни (${days.length}) каждую неделю')),
-              for (var i = 1; i <= days.length; i++)
-                DropdownMenuItem(value: i, child: Text('$i дн./нед')),
-            ],
-            onChanged: (v) => setState(() =>
-                _program = _rebuild(daysPerWeek: v, allDays: v == null)),
+          Text(
+            'Упражнения можно перетаскивать между днями или переносить '
+            'через меню «…» у упражнения.',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
-          if (rotation)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                'Ротация: ${[
-                  for (var w = 1; w <= 3 && w <= _program.weeks; w++)
-                    'неделя $w — '
-                    '${effectiveDayIndices(_program, w).map((i) => days[i].name).join(' + ')}',
-                ].join('; ')}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
+          const SizedBox(height: 8),
           for (var d = 0; d < days.length; d++)
             Card(
               child: Padding(
@@ -532,56 +615,43 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
                       ],
                     ),
                     for (var s = 0; s < days[d].slots.length; s++)
-                      ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(days[d].slots[s].exercise.name),
-                        subtitle: Text(
-                          '${_schemeLabel(days[d].slots[s].scheme)}'
-                          '${days[d].slots[s].anchor != null ? ' • якорь ${_fmt(days[d].slots[s].anchor!)}' : ''}'
-                          '${days[d].slots[s].percentOf != null ? ' • ${(days[d].slots[s].percentOf!.fraction * 100).round()}% от другого' : ''}',
-                        ),
-                        trailing: PopupMenuButton<String>(
-                          onSelected: (action) async {
-                            switch (action) {
-                              case 'edit':
-                                final slot = await _slotDialog(
-                                  initial: days[d].slots[s],
-                                  dayIndex: d,
-                                  slotIndex: s,
-                                );
-                                if (slot != null) _updateSlot(d, s, slot);
-                              case 'up':
-                                _swapSlots(d, s - 1, s);
-                              case 'down':
-                                _swapSlots(d, s, s + 1);
-                              case 'delete':
-                                _deleteSlot(d, s);
-                            }
-                          },
-                          itemBuilder: (ctx) => [
-                            const PopupMenuItem(
-                                value: 'edit', child: Text('Изменить')),
-                            PopupMenuItem(
-                                value: 'up',
-                                enabled: s > 0,
-                                child: const Text('Выше')),
-                            PopupMenuItem(
-                                value: 'down',
-                                enabled: s < days[d].slots.length - 1,
-                                child: const Text('Ниже')),
-                            const PopupMenuItem(
-                                value: 'delete', child: Text('Удалить')),
-                          ],
+                      DragTarget<(int, int)>(
+                        onWillAcceptWithDetails: (details) =>
+                            details.data != (d, s),
+                        onAcceptWithDetails: (details) => _moveSlot(
+                            details.data.$1, details.data.$2, d, s),
+                        builder: (ctx, candidate, rejected) =>
+                            Draggable<(int, int)>(
+                          data: (d, s),
+                          feedback: Material(
+                            elevation: 4,
+                            child: Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: Text(days[d].slots[s].exercise.name),
+                            ),
+                          ),
+                          childWhenDragging: Opacity(
+                              opacity: 0.4, child: _slotTile(d, s)),
+                          child: _slotTile(d, s),
                         ),
                       ),
-                    TextButton.icon(
-                      onPressed: () async {
-                        final slot = await _slotDialog(dayIndex: d);
-                        if (slot != null) _addSlot(d, slot);
-                      },
-                      icon: const Icon(Icons.add, size: 18),
-                      label: const Text('Добавить упражнение'),
+                    DragTarget<(int, int)>(
+                      onWillAcceptWithDetails: (details) => true,
+                      onAcceptWithDetails: (details) => _moveSlot(
+                          details.data.$1,
+                          details.data.$2,
+                          d,
+                          days[d].slots.length),
+                      builder: (ctx, candidate, rejected) => TextButton.icon(
+                        onPressed: () async {
+                          final slot = await _slotDialog(dayIndex: d);
+                          if (slot != null) _addSlot(d, slot);
+                        },
+                        icon: const Icon(Icons.add, size: 18),
+                        label: Text(candidate.isNotEmpty
+                            ? 'Отпустите — добавить в конец дня'
+                            : 'Добавить упражнение'),
+                      ),
                     ),
                   ],
                 ),

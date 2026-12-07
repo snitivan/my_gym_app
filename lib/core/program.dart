@@ -101,7 +101,6 @@ class Program {
     required this.days,
     this.restDaysAfter = 0,
     this.description = '',
-    this.daysPerWeek,
   });
 
   final String id;
@@ -112,22 +111,6 @@ class Program {
   /// Дни полного отдыха после цикла (по книге — 10 между этапами).
   final int restDaysAfter;
   final String description;
-
-  /// Сколько дней в неделю тренируется пользователь. Если меньше, чем
-  /// days.length, дни ротуются по кругу (комбинатор 3-дневной программы
-  /// под 2 дня/нед). null — все дни каждую неделю.
-  final int? daysPerWeek;
-}
-
-/// Индексы дней (в program.days), которые тренируются на данной неделе.
-/// При daysPerWeek < days.length дни чередуются по кругу: для 3 дней и 2
-/// тренировок неделя 1 = дни 0+1, неделя 2 = дни 2+0, неделя 3 = дни 1+2.
-List<int> effectiveDayIndices(Program program, int week) {
-  final d = program.days.length;
-  final k = program.daysPerWeek;
-  if (d == 0) return const [];
-  if (k == null || k >= d) return [for (var i = 0; i < d; i++) i];
-  return [for (var j = 0; j < k; j++) ((week - 1) * k + j) % d];
 }
 
 /// Предписание на неделю: вес каждого сета.
@@ -177,7 +160,7 @@ List<List<SlotPrescription>> resolveWeek(Program program, int week) {
   }
 
   return [
-    for (final d in effectiveDayIndices(program, week))
+    for (var d = 0; d < program.days.length; d++)
       [
         for (var s = 0; s < program.days[d].slots.length; s++)
           SlotPrescription(
