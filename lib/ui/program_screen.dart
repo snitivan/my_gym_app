@@ -24,6 +24,23 @@ class ProgramScreen extends ConsumerStatefulWidget {
 class _ProgramScreenState extends ConsumerState<ProgramScreen> {
   late Program _program;
   bool _dirty = false;
+  // Контроллеры диалогов живут до dispose экрана: диалог ещё анимируется
+  // закрытием, когда код уже продолжает выполнение.
+  final List<TextEditingController> _dialogControllers = [];
+
+  TextEditingController _newController([String text = '']) {
+    final controller = TextEditingController(text: text);
+    _dialogControllers.add(controller);
+    return controller;
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _dialogControllers) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -188,7 +205,7 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
     required String helper,
     double? current,
   }) async {
-    final controller = TextEditingController(text: _fmtNullable(current));
+    final controller = _newController(_fmtNullable(current));
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -213,7 +230,6 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
       ),
     );
     final text = controller.text.trim().replaceAll(',', '.');
-    controller.dispose();
     if (saved != true) return current;
     if (text.isEmpty) return null;
     return double.tryParse(text) ?? current;

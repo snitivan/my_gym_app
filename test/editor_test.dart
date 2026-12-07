@@ -1,4 +1,5 @@
 import 'package:drift/native.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -100,5 +101,46 @@ void main() {
     expect(saved.days[0].slots.map((s) => s.exercise.id), ['bench']);
     expect(saved.days[1].slots.map((s) => s.exercise.id),
         ['deadlift', 'squat']);
+  });
+
+  testWidgets('редактор: drag-and-drop упражнения между днями', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    const program = Program(
+      id: 'dnd-test',
+      name: 'Тест перетаскивания',
+      weeks: 13,
+      days: [
+        ProgramDay(name: 'День 1', slots: [
+          ExerciseSlot(exercise: Exercises.squat, scheme: SetScheme.matrix5x5),
+        ]),
+        ProgramDay(name: 'День 2', slots: [
+          ExerciseSlot(exercise: Exercises.bench, scheme: SetScheme.matrix5x5),
+        ]),
+      ],
+    );
+    await tester.pumpWidget(ProviderScope(
+      overrides: [databaseProvider.overrideWithValue(db)],
+      child: const MaterialApp(home: ProgramEditorScreen(program: program)),
+    ));
+    await tester.pump();
+
+    final source = tester.getCenter(find.text('Приседания (до параллели)'));
+    final target = tester.getCenter(find.text('Жим лёжа'));
+    final gesture = await tester.startGesture(source);
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 100));
+    await gesture.moveTo(target);
+    await tester.pump();
+    await gesture.up();
+    await tester.pump();
+
+    await tester.tap(find.byTooltip('Сохранить'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final rows = await db.select(db.programs).get();
+    final saved = decodeProgram(rows.single.structureJson);
+    expect(saved.days[0].slots, isEmpty);
+    expect(saved.days[1].slots.map((s) => s.exercise.id), ['squat', 'bench']);
   });
 }

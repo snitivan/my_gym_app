@@ -34,6 +34,17 @@ class ProgramEditorScreen extends ConsumerStatefulWidget {
 class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
   late Program _program;
   final _nameController = TextEditingController();
+  final _scrollController = ScrollController();
+  final _listKey = GlobalKey();
+  // Контроллеры диалогов живут до dispose экрана: диалог ещё анимируется
+  // закрытием, когда код уже продолжает выполнение.
+  final List<TextEditingController> _dialogControllers = [];
+
+  TextEditingController _newController([String text = '']) {
+    final controller = TextEditingController(text: text);
+    _dialogControllers.add(controller);
+    return controller;
+  }
 
   @override
   void initState() {
@@ -45,7 +56,30 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
   @override
   void dispose() {
     _nameController.dispose();
+    _scrollController.dispose();
+    for (final controller in _dialogControllers) {
+      controller.dispose();
+    }
     super.dispose();
+  }
+
+  /// Автопрокрутка списка у краёв viewport, пока идёт перетаскивание:
+  /// иначе дни за пределами экрана недоступны как цель броска.
+  void _autoScroll(Offset globalPosition) {
+    final box = _listKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !_scrollController.hasClients) return;
+    final local = box.globalToLocal(globalPosition);
+    const zone = 60.0;
+    var delta = 0.0;
+    if (local.dy < zone) {
+      delta = -24;
+    } else if (local.dy > box.size.height - zone) {
+      delta = 24;
+    }
+    if (delta == 0) return;
+    final pos = _scrollController.position;
+    _scrollController.jumpTo(
+        (pos.pixels + delta).clamp(pos.minScrollExtent, pos.maxScrollExtent));
   }
 
   Program _rebuild({
@@ -214,7 +248,7 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
     required String label,
     String initial = '',
   }) async {
-    final controller = TextEditingController(text: initial);
+    final controller = _newController(initial);
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -237,7 +271,6 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
       ),
     );
     final text = controller.text.trim();
-    controller.dispose();
     return saved == true && text.isNotEmpty ? text : null;
   }
 
@@ -271,22 +304,20 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
             c.$2.matrix == initial.scheme.matrix);
     if (schemeIndex < 0) schemeIndex = _schemeChoices.length;
     final setsController =
-        TextEditingController(text: (initial?.scheme.sets ?? 5).toString());
-    final repsController =
-        TextEditingController(text: initial?.scheme.reps ?? '5');
+        _newController((initial?.scheme.sets ?? 5).toString());
+    final repsController = _newController(initial?.scheme.reps ?? '5');
     final initialAnchor = initial?.anchor;
     final anchorController =
-        TextEditingController(text: initialAnchor == null ? '' : _fmt(initialAnchor));
-    final noteController = TextEditingController(text: initial?.note ?? '');
+        _newController(initialAnchor == null ? '' : _fmt(initialAnchor));
+    final noteController = _newController(initial?.note ?? '');
     final initialPercent = initial?.percentOf;
     var usePercent = initialPercent != null;
     (int, int)? percentSource = initialPercent == null
         ? null
         : (initialPercent.dayIndex, initialPercent.slotIndex);
-    final fractionController = TextEditingController(
-        text: initialPercent == null
-            ? '75'
-            : (initialPercent.fraction * 100).round().toString());
+    final fractionController = _newController(initialPercent == null
+        ? '75'
+        : (initialPercent.fraction * 100).round().toString());
 
     final saved = await showDialog<bool>(
       context: context,
@@ -440,19 +471,13 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
           fraction: fraction);
     }
     final note = noteController.text.trim();
-    final result = ExerciseSlot(
-      exercise: exercise,
+    final result = ExerciseSlot(      exercise: exercise,
       scheme: scheme,
       anchor: anchor,
       overrides: initial?.overrides ?? const {},
       percentOf: percent,
       note: note.isEmpty ? null : note,
     );
-    setsController.dispose();
-    repsController.dispose();
-    anchorController.dispose();
-    noteController.dispose();
-    fractionController.dispose();
     return result;
   }
 
@@ -532,6 +557,8 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
         ],
       ),
       body: ListView(
+        key: _listKey,
+        controller: _scrollController,
         padding: const EdgeInsets.all(16),
         children: [
           TextField(
@@ -561,8 +588,8 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
             ],
           ),
           Text(
-            'Упражнения можно перетаскивать между днями или переносить '
-            'через меню «…» у упражнения.',
+            'Зажмите упражнение и перетащите в другой день (список '
+            'прокручивается сам у краёв). Либо меню «…» → «Перенести в день…».',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 8),
@@ -621,8 +648,10 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
                         onAcceptWithDetails: (details) => _moveSlot(
                             details.data.$1, details.data.$2, d, s),
                         builder: (ctx, candidate, rejected) =>
-                            Draggable<(int, int)>(
+                            LongPressDraggable<(int, int)>(
                           data: (d, s),
+                          onDragUpdate: (details) =>
+                              _autoScroll(details.globalPosition),
                           feedback: Material(
                             elevation: 4,
                             child: Padding(

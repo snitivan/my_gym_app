@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'history_screen.dart';
 import 'programs_screen.dart';
 import 'records_screen.dart';
+import 'settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -23,6 +24,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ProgramsScreen(),
           HistoryScreen(),
           RecordsScreen(),
+          SettingsScreen(),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -33,6 +35,7 @@ class _HomeScreenState extends State<HomeScreen> {
           NavigationDestination(icon: Icon(Icons.history), label: 'История'),
           NavigationDestination(
               icon: Icon(Icons.emoji_events), label: 'Рекорды'),
+          NavigationDestination(icon: Icon(Icons.settings), label: 'Настройки'),
         ],
       ),
     );

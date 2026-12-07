@@ -90,7 +90,16 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
     final heaviest = heaviestSet(_logs);
     final best1Rm = bestEstimated1Rm(_logs);
     return Scaffold(
-      appBar: AppBar(title: const Text('Рекорды и прогресс')),
+      appBar: AppBar(
+        title: const Text('Рекорды и прогресс'),
+        actions: [
+          IconButton(
+            onPressed: _init,
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Обновить',
+          ),
+        ],
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _exerciseIds.isEmpty

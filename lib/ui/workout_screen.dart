@@ -41,10 +41,22 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
   final Map<(int, int), _SetEntry> _logs = {};
   Timer? _restTimer;
   int _restSeconds = 0;
+  // Контроллеры диалогов живут до dispose экрана: диалог ещё анимируется
+  // закрытием, когда код уже продолжает выполнение.
+  final List<TextEditingController> _dialogControllers = [];
+
+  TextEditingController _newController([String text = '']) {
+    final controller = TextEditingController(text: text);
+    _dialogControllers.add(controller);
+    return controller;
+  }
 
   @override
   void dispose() {
     _restTimer?.cancel();
+    for (final controller in _dialogControllers) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -117,14 +129,11 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
   Future<void> _logSet(int slotIndex, int setIndex, double? planned) async {
     final slot = widget.program.days[_dayIndex].slots[slotIndex];
     final entry = _logs[(slotIndex, setIndex)];
-    final weightController = TextEditingController(
-      text: entry?.weight != null
-          ? _fmt(entry!.weight!)
-          : (planned == null ? '' : _fmt(planned)),
-    );
-    final repsController = TextEditingController(
-      text: entry?.reps?.toString() ?? _targetReps(slot.scheme.reps).toString(),
-    );
+    final weightController = _newController(entry?.weight != null
+        ? _fmt(entry!.weight!)
+        : (planned == null ? '' : _fmt(planned)));
+    final repsController = _newController(
+        entry?.reps?.toString() ?? _targetReps(slot.scheme.reps).toString());
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -173,8 +182,6 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
       });
       _startRest();
     }
-    weightController.dispose();
-    repsController.dispose();
   }
 
   Future<void> _finish() async {
