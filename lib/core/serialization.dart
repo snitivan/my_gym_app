@@ -88,6 +88,8 @@ Map<String, dynamic> programToJson(Program p) => {
           {
             'name': day.name,
             if (day.weekday != null) 'weekday': day.weekday,
+            if (day.hour != null) 'hour': day.hour,
+            if (day.minute != null) 'minute': day.minute,
             'slots': [for (final slot in day.slots) slotToJson(slot)],
           },
       ],
@@ -104,6 +106,8 @@ Program programFromJson(Map<String, dynamic> j) => Program(
           ProgramDay(
             name: day['name'] as String,
             weekday: (day['weekday'] as num?)?.toInt(),
+            hour: (day['hour'] as num?)?.toInt(),
+            minute: (day['minute'] as num?)?.toInt(),
             slots: [
               for (final slot
                   in (day['slots'] as List<dynamic>).cast<Map<String, dynamic>>())

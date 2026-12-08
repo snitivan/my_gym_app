@@ -176,6 +176,12 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
             weekdayFromName(_program.days[i].name) ??
             ((DateTime.now().weekday + i - 1) % 7 + 1),
     ];
+    final dayHours = [
+      for (final day in _program.days) day.hour ?? 18,
+    ];
+    final dayMinutes = [
+      for (final day in _program.days) day.minute ?? 0,
+    ];
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -239,6 +245,24 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
                           onChanged: (v) => setDialogState(
                               () => weekdays[i] = v ?? weekdays[i]),
                         ),
+                        TextButton(
+                          onPressed: () async {
+                            final picked = await showTimePicker(
+                              context: ctx,
+                              initialTime: TimeOfDay(
+                                  hour: dayHours[i], minute: dayMinutes[i]),
+                            );
+                            if (picked != null) {
+                              setDialogState(() {
+                                dayHours[i] = picked.hour;
+                                dayMinutes[i] = picked.minute;
+                              });
+                            }
+                          },
+                          child: Text(
+                              '${dayHours[i].toString().padLeft(2, '0')}:'
+                              '${dayMinutes[i].toString().padLeft(2, '0')}'),
+                        ),
                       ],
                     ),
                   CheckboxListTile(
@@ -277,6 +301,8 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
           ProgramDay(
             name: _program.days[i].name,
             weekday: weekdays[i],
+            hour: dayHours[i],
+            minute: dayMinutes[i],
             slots: _program.days[i].slots,
           ),
       ],

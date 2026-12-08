@@ -29,6 +29,8 @@ class _AnchorSetupScreenState extends ConsumerState<AnchorSetupScreen> {
   int _hour = 18;
   int _minute = 0;
   late List<int> _weekdays;
+  late List<int> _dayHours;
+  late List<int> _dayMinutes;
 
   List<Exercise> get _matrixExercises {
     final seen = <String>{};
@@ -54,6 +56,12 @@ class _AnchorSetupScreenState extends ConsumerState<AnchorSetupScreen> {
         widget.preset.days[i].weekday ??
             weekdayFromName(widget.preset.days[i].name) ??
             ((DateTime.now().weekday + i - 1) % 7 + 1),
+    ];
+    _dayHours = [
+      for (final day in widget.preset.days) day.hour ?? 18,
+    ];
+    _dayMinutes = [
+      for (final day in widget.preset.days) day.minute ?? 0,
     ];
   }
 
@@ -86,6 +94,8 @@ class _AnchorSetupScreenState extends ConsumerState<AnchorSetupScreen> {
           ProgramDay(
             name: widget.preset.days[i].name,
             weekday: _weekdays[i],
+            hour: _dayHours[i],
+            minute: _dayMinutes[i],
             slots: [
               for (final slot in widget.preset.days[i].slots)
                 ExerciseSlot(
@@ -171,6 +181,24 @@ class _AnchorSetupScreenState extends ConsumerState<AnchorSetupScreen> {
                   ],
                   onChanged: (v) =>
                       setState(() => _weekdays[i] = v ?? _weekdays[i]),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    final picked = await showTimePicker(
+                      context: context,
+                      initialTime: TimeOfDay(
+                          hour: _dayHours[i], minute: _dayMinutes[i]),
+                    );
+                    if (picked != null) {
+                      setState(() {
+                        _dayHours[i] = picked.hour;
+                        _dayMinutes[i] = picked.minute;
+                      });
+                    }
+                  },
+                  child: Text(
+                      '${_dayHours[i].toString().padLeft(2, '0')}:'
+                      '${_dayMinutes[i].toString().padLeft(2, '0')}'),
                 ),
               ],
             ),

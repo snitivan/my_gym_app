@@ -21,7 +21,9 @@ Future<int> fillCalendar(
   }
   var count = 0;
   for (final (week, dayIndex, date) in scheduleDates(program, startDate)) {
-    final when = DateTime(date.year, date.month, date.day, hour, minute);
+    final day = program.days[dayIndex];
+    final when = DateTime(date.year, date.month, date.day,
+        day.hour ?? hour, day.minute ?? minute);
     if (when.isBefore(DateTime.now())) continue;
     final id = await repo.addPlan(
       programId: program.id,

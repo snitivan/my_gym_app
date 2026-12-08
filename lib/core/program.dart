@@ -96,13 +96,23 @@ class ExerciseSlot {
 }
 
 class ProgramDay {
-  const ProgramDay({required this.name, required this.slots, this.weekday});
+  const ProgramDay({
+    required this.name,
+    required this.slots,
+    this.weekday,
+    this.hour,
+    this.minute,
+  });
 
   final String name;
   final List<ExerciseSlot> slots;
 
   /// День недели (1=Пн..7=Вс) для раскладки цикла по календарю.
   final int? weekday;
+
+  /// Своё время тренировок этого дня (иначе общее время заполнения).
+  final int? hour;
+  final int? minute;
 }
 
 /// День недели из имени дня («Понедельник», «Пн», …).

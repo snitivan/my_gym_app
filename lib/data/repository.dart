@@ -385,6 +385,24 @@ class GymRepository {
         .get();
   }
 
+  Future<List<PlannedWorkoutRow>> plansForProgramWeekDay(
+          String programId, int week, int dayIndex) =>
+      (db.select(db.plannedWorkouts)
+            ..where((t) =>
+                t.programId.equals(programId) &
+                t.week.equals(week) &
+                t.dayIndex.equals(dayIndex))
+            ..orderBy([(t) => OrderingTerm.asc(t.date)]))
+          .get();
+
+  Future<List<PlannedWorkoutRow>> plansAfter(String programId, DateTime date) =>
+      (db.select(db.plannedWorkouts)
+            ..where((t) =>
+                t.programId.equals(programId) &
+                t.date.isBiggerThanValue(date))
+            ..orderBy([(t) => OrderingTerm.asc(t.date)]))
+          .get();
+
   Future<void> deletePlan(int id) =>
       (db.delete(db.plannedWorkouts)..where((t) => t.id.equals(id))).go();
 

@@ -339,6 +339,36 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
     for (final planId in removedPlans) {
       await cancelPlanNotification(planId);
     }
+    // выполнение раньше срока: будущий план этого дня снимается, а остальные
+    // планы программы сдвигаются на столько же дней раньше
+    var shiftedDays = 0;
+    if (solo == null) {
+      final sameSlot = await repo.plansForProgramWeekDay(
+          program.id, _week, _dayIndex);
+      for (final p in sameSlot) {
+        final planDay = DateTime(p.date.year, p.date.month, p.date.day);
+        final workoutDay =
+            DateTime(workoutDate.year, workoutDate.month, workoutDate.day);
+        final delta = planDay.difference(workoutDay).inDays;
+        if (delta <= 0) continue;
+        await repo.deletePlan(p.id);
+        await cancelPlanNotification(p.id);
+        final later = await repo.plansAfter(program.id, p.date);
+        for (final o in later) {
+          final when = o.date.subtract(Duration(days: delta));
+          await repo.updatePlan(o.id, date: when);
+          await cancelPlanNotification(o.id);
+          await schedulePlanNotification(
+            o.id,
+            when,
+            'Тренировка запланирована',
+            '${program.name} • неделя ${o.week} • '
+            '${program.days[o.dayIndex].name}',
+          );
+        }
+        shiftedDays = delta;
+      }
+    }
     final cycleDone = solo == null &&
         action == ProgressionAction.advanceWeek &&
         _week >= program.weeks &&
@@ -349,7 +379,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
     cancelRestEnd();
     ref.invalidate(programsProvider);
 
-    final (title, message) = solo != null
+    var (title, message) = solo != null
         ? (
             'Упражнение записано',
             '${day.slots[solo.$2].exercise.name}: ${sets.length} сетов '
@@ -389,6 +419,9 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
                     'на 10% в экране программы и повторите неделю.',
               ),
           };
+    if (shiftedDays > 0) {
+      message = '$message Расписание сдвинуто на $shiftedDays дн. раньше.';
+    }
     if (solo == null) {
       // Неделя программы растёт только после последнего дня недели.
       final nextWeek = action == ProgressionAction.advanceWeek &&
