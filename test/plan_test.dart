@@ -60,17 +60,34 @@ void main() {
     expect(plans.single.date, DateTime(2026, 12, 6, 18, 0));
     expect(plans.single.week, 1);
 
-    // план виден в дне календаря
+    // план виден в дне календаря вместе с составом тренировки
     await tester.tap(find.text('6'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.textContaining('План 18:00'), findsOneWidget);
+    expect(find.textContaining('Жим лёжа: 60/66/75 × 5'), findsOneWidget);
 
     // удаление плана
     await tester.tap(find.byTooltip('Удалить план'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(await repo.allPlans(), isEmpty);
+    await tester.tap(find.text('Закрыть'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // будущий план виден в списке «Ближайшие планы»
+    await repo.addPlan(
+      programId: 'plan-test',
+      week: 2,
+      dayIndex: 0,
+      date: DateTime.now().add(const Duration(days: 1)),
+    );
+    await tester.tap(find.byTooltip('Обновить'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Ближайшие планы'), findsOneWidget);
+    expect(find.textContaining('неделя 2'), findsOneWidget);
   });
 
   testWidgets('выполнение тренировки снимает совпавший план', (tester) async {

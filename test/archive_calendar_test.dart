@@ -132,6 +132,17 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.textContaining('неделя 5'), findsOneWidget);
+    // тап по тренировке дня открывает её данные
+    await tester.tap(find.textContaining('неделя 5'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('факт 85 кг × 5'), findsOneWidget);
+    await tester.tap(find.text('Закрыть'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('6'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Добавить тренировку'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

@@ -4,14 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import '../core/program.dart';
 import '../data/database.dart';
 import 'providers.dart';
+import 'workout_detail.dart';
 
 String _formatDate(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 
 String _fmtNum(double v) =>
     v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
-
-String _fmtWeight(double? v) => v == null ? '—' : '${_fmtNum(v)} кг';
 
 DateTime? _parseDate(String text) {
   final parts = text.trim().split('.');
@@ -93,68 +92,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     return 'день ${workout.dayIndex + 1}';
   }
 
-  Future<void> _showWorkout(WorkoutRow workout) async {
-    final repo = ref.read(repositoryProvider);
-    final sets = await repo.setsForWorkout(workout.id);
-    final comments = await repo.commentsForWorkout(workout.id);
-    final program = _programs[workout.programId];
-    if (!mounted) return;
-    final exerciseIds = <String>[];
-    for (final s in sets) {
-      if (!exerciseIds.contains(s.exerciseId)) exerciseIds.add(s.exerciseId);
-    }
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${_formatDate(workout.date)} • неделя ${workout.week}'),
-        content: SizedBox(
-          width: 420,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final exerciseId in exerciseIds) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      _exerciseName(program, exerciseId),
-                      style: Theme.of(ctx).textTheme.titleSmall,
-                    ),
-                  ),
-                  for (final s
-                      in sets.where((s) => s.exerciseId == exerciseId))
-                    Text(
-                      'сет ${s.setIndex + 1}: '
-                      'план ${_fmtWeight(s.plannedWeight)}'
-                      ' → факт ${_fmtWeight(s.weight)}'
-                      ' × ${s.reps ?? '—'}'
-                      '${s.forced ? ' • зачтено' : ''}',
-                    ),
-                  if (comments[exerciseId] != null)
-                    Text(
-                      'Комментарий: ${comments[exerciseId]}',
-                      style: Theme.of(ctx).textTheme.bodySmall,
-                    ),
-                ],
-                if (workout.notes.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(workout.notes),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Закрыть'),
-          ),
-        ],
-      ),
-    );
-  }
+  Future<void> _showWorkout(WorkoutRow workout) => showWorkoutDetail(
+        context,
+        ref.read(repositoryProvider),
+        workout,
+        _programs[workout.programId],
+      );
 
   Future<void> _editWorkout(WorkoutRow workout) async {
     final repo = ref.read(repositoryProvider);

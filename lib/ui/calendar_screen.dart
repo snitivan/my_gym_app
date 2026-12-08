@@ -5,6 +5,7 @@ import '../core/program.dart';
 import '../data/database.dart';
 import '../data/rest_notification.dart';
 import 'providers.dart';
+import 'workout_detail.dart';
 import 'workout_screen.dart';
 
 const _monthNames = [
@@ -81,50 +82,68 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               for (final w in workouts)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(
-                    '${_programs[w.programId]?.name ?? w.programId}'
-                    ' • неделя ${w.week} • день ${w.dayIndex + 1}',
+                  child: InkWell(
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      showWorkoutDetail(context, ref.read(repositoryProvider),
+                          w, _programs[w.programId]);
+                    },
+                    child: Text(
+                      '${_programs[w.programId]?.name ?? w.programId}'
+                      ' • неделя ${w.week} • день ${w.dayIndex + 1}'
+                      ' — тап: данные тренировки',
+                    ),
                   ),
                 ),
               for (final p in plans)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: InkWell(
-                          onTap: () {
-                            Navigator.pop(ctx);
-                            final program = _programs[p.programId];
-                            if (program == null) return;
-                            Navigator.of(context).push(MaterialPageRoute(
-                              builder: (_) => WorkoutScreen(
-                                program: program,
-                                initialWeek: p.week,
-                                initialDayIndex: p.dayIndex,
-                                date: p.date,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              onTap: () {
+                                Navigator.pop(ctx);
+                                final program = _programs[p.programId];
+                                if (program == null) return;
+                                Navigator.of(context).push(MaterialPageRoute(
+                                  builder: (_) => WorkoutScreen(
+                                    program: program,
+                                    initialWeek: p.week,
+                                    initialDayIndex: p.dayIndex,
+                                    date: p.date,
+                                  ),
+                                ));
+                              },
+                              child: Text(
+                                'План ${p.date.hour.toString().padLeft(2, '0')}:'
+                                '${p.date.minute.toString().padLeft(2, '0')}'
+                                ' • ${_programs[p.programId]?.name ?? p.programId}'
+                                ' • неделя ${p.week} • день ${p.dayIndex + 1}',
                               ),
-                            ));
-                          },
-                          child: Text(
-                            'План ${p.date.hour.toString().padLeft(2, '0')}:'
-                            '${p.date.minute.toString().padLeft(2, '0')}'
-                            ' • ${_programs[p.programId]?.name ?? p.programId}'
-                            ' • неделя ${p.week} • день ${p.dayIndex + 1}',
+                            ),
                           ),
-                        ),
+                          IconButton(
+                            tooltip: 'Удалить план',
+                            icon: const Icon(Icons.delete_outline, size: 18),
+                            onPressed: () async {
+                              Navigator.pop(ctx);
+                              await ref.read(repositoryProvider).deletePlan(p.id);
+                              await cancelPlanNotification(p.id);
+                              await _load();
+                              if (mounted) _openDay(day);
+                            },
+                          ),
+                        ],
                       ),
-                      IconButton(
-                        tooltip: 'Удалить план',
-                        icon: const Icon(Icons.delete_outline, size: 18),
-                        onPressed: () async {
-                          Navigator.pop(ctx);
-                          await ref.read(repositoryProvider).deletePlan(p.id);
-                          await cancelPlanNotification(p.id);
-                          await _load();
-                          if (mounted) _openDay(day);
-                        },
-                      ),
+                      if (_programs[p.programId] != null)
+                        for (final line in sessionLines(
+                            _programs[p.programId]!, p.week, p.dayIndex))
+                          Text(line,
+                              style: Theme.of(ctx).textTheme.bodySmall),
                     ],
                   ),
                 ),
@@ -341,6 +360,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final offset = first.weekday - 1;
     final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
     final today = _dayKey(DateTime.now());
+    final now = DateTime.now();
+    final futurePlans = [
+      for (final list in _plansByDay.values) ...list,
+    ]
+      ..removeWhere((p) => p.date.isBefore(now))
+      ..sort((a, b) => a.date.compareTo(b.date));
     return Scaffold(
       appBar: AppBar(
         title: Text('${_monthNames[_month.month - 1]} ${_month.year}'),
@@ -443,6 +468,47 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   'с планом. Точка — день с тренировкой.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
+                const SizedBox(height: 16),
+                Text('Ближайшие планы',
+                    style: Theme.of(context).textTheme.titleSmall),
+                const SizedBox(height: 8),
+                if (futurePlans.isEmpty)
+                  const Text(
+                      'Планов пока нет — создайте через тап по дню и '
+                      '«Запланировать».'),
+                for (final p in futurePlans)
+                  Card(
+                    child: ListTile(
+                      title: Text('${fmtDate(p.date)} ${fmtTime(p.date)}'),
+                      subtitle: Text(
+                        '${_programs[p.programId]?.name ?? p.programId}'
+                        ' • неделя ${p.week} • день ${p.dayIndex + 1}\n'
+                        '${(_programs[p.programId] == null ? <String>[] : sessionLines(_programs[p.programId]!, p.week, p.dayIndex)).join('\n')}',
+                      ),
+                      isThreeLine: true,
+                      onTap: () {
+                        final program = _programs[p.programId];
+                        if (program == null) return;
+                        Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => WorkoutScreen(
+                            program: program,
+                            initialWeek: p.week,
+                            initialDayIndex: p.dayIndex,
+                            date: p.date,
+                          ),
+                        ));
+                      },
+                      trailing: IconButton(
+                        tooltip: 'Удалить план',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () async {
+                          await ref.read(repositoryProvider).deletePlan(p.id);
+                          await cancelPlanNotification(p.id);
+                          await _load();
+                        },
+                      ),
+                    ),
+                  ),
               ],
             ),
     );
