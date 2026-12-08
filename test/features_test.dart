@@ -259,8 +259,11 @@ void main() {
 
   testWidgets('1RM: калькулятор и запись замера', (tester) async {
     await pumpApp(tester);
-    await tester.tap(find.text('1RM'));
+    await tester.tap(find.text('Рекорды'));
     await tester.pump();
+    await tester.tap(find.byTooltip('Калькулятор и замеры'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Эпли: 116.7 кг'), findsOneWidget);
     expect(find.text('Бжицки: 112.5 кг'), findsOneWidget);
 

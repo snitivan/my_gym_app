@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/presets.dart';
 import '../core/program.dart';
 import 'anchor_setup_screen.dart';
+import 'archive_screen.dart';
 import 'program_editor_screen.dart';
 import 'program_screen.dart';
 import 'providers.dart';
@@ -40,7 +41,18 @@ class ProgramsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final programs = ref.watch(programsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Программы')),
+      appBar: AppBar(
+        title: const Text('Программы'),
+        actions: [
+          IconButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => const ArchiveScreen(),
+            )),
+            icon: const Icon(Icons.archive_outlined),
+            tooltip: 'Архив программ',
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => ProgramEditorScreen(

@@ -26,14 +26,84 @@ class LoggedSet {
   final bool forced;
 }
 
+/// Даты жизни цикла программы.
+class ProgramMeta {
+  const ProgramMeta({this.startedAt, this.completedAt, this.archivedAt});
+
+  final DateTime? startedAt;
+  final DateTime? completedAt;
+  final DateTime? archivedAt;
+}
+
 class GymRepository {
   GymRepository(this.db);
 
   final AppDatabase db;
 
-  Future<List<Program>> programs() async {
-    final rows = await db.select(db.programs).get();
+  Future<List<Program>> programs({bool includeArchived = false}) async {
+    final query = db.select(db.programs);
+    if (!includeArchived) {
+      query.where((t) => t.archivedAt.isNull());
+    }
+    final rows = await query.get();
     return [for (final row in rows) decodeProgram(row.structureJson)];
+  }
+
+  Future<ProgramMeta?> programMeta(String id) async {
+    final row = await (db.select(db.programs)
+          ..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+    if (row == null) return null;
+    return ProgramMeta(
+      startedAt: row.startedAt,
+      completedAt: row.completedAt,
+      archivedAt: row.archivedAt,
+    );
+  }
+
+  Future<List<(Program, ProgramMeta)>> archivedPrograms() async {
+    final rows = await (db.select(db.programs)
+          ..where((t) => t.archivedAt.isNotNull())
+          ..orderBy([(t) => OrderingTerm.desc(t.archivedAt)]))
+        .get();
+    return [
+      for (final row in rows)
+        (
+          decodeProgram(row.structureJson),
+          ProgramMeta(
+            startedAt: row.startedAt,
+            completedAt: row.completedAt,
+            archivedAt: row.archivedAt,
+          ),
+        ),
+    ];
+  }
+
+  Future<void> setCycleStart(String id, DateTime date) async {
+    final row = await (db.select(db.programs)
+          ..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+    if (row == null || row.startedAt != null) return;
+    await (db.update(db.programs)..where((t) => t.id.equals(id)))
+        .write(ProgramsCompanion(startedAt: Value(date)));
+  }
+
+  Future<void> completeCycle(String id, DateTime date) async {
+    await (db.update(db.programs)..where((t) => t.id.equals(id)))
+        .write(ProgramsCompanion(
+      completedAt: Value(date),
+      archivedAt: Value(date),
+    ));
+  }
+
+  Future<void> archiveProgram(String id) async {
+    await (db.update(db.programs)..where((t) => t.id.equals(id)))
+        .write(ProgramsCompanion(archivedAt: Value(DateTime.now())));
+  }
+
+  Future<void> unarchiveProgram(String id) async {
+    await (db.update(db.programs)..where((t) => t.id.equals(id)))
+        .write(const ProgramsCompanion(archivedAt: Value(null)));
   }
 
   Future<Program?> program(String id) async {

@@ -28,6 +28,7 @@ class WorkoutScreen extends ConsumerStatefulWidget {
     this.initialWeek = 1,
     this.initialDayIndex = 0,
     this.solo,
+    this.date,
   });
 
   final Program program;
@@ -36,6 +37,9 @@ class WorkoutScreen extends ConsumerStatefulWidget {
 
   /// (день, слот) — тренировать только это упражнение отдельно.
   final (int, int)? solo;
+
+  /// Дата записи (из календаря можно добавить тренировку задним числом).
+  final DateTime? date;
 
   @override
   ConsumerState<WorkoutScreen> createState() => _WorkoutScreenState();
@@ -319,14 +323,23 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
       consecutiveFailures: completed ? 0 : pastFailures + 1,
     );
 
+    final workoutDate = widget.date ?? DateTime.now();
     await repo.logWorkout(
       programId: program.id,
       week: _week,
       dayIndex: _dayIndex,
-      date: DateTime.now(),
+      date: workoutDate,
       sets: sets,
       comments: comments,
     );
+    await repo.setCycleStart(program.id, workoutDate);
+    final cycleDone = solo == null &&
+        action == ProgressionAction.advanceWeek &&
+        _week >= program.weeks &&
+        _dayIndex >= program.days.length - 1;
+    if (cycleDone) {
+      await repo.completeCycle(program.id, workoutDate);
+    }
     cancelRestEnd();
     ref.invalidate(programsProvider);
 
@@ -340,8 +353,9 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
             ProgressionAction.advanceWeek => _week >= program.weeks
                 ? (
                     'Цикл завершён!',
-                    'Отдых ${program.restDaysAfter} дней, затем новый цикл '
-                        'с новыми якорями.',
+                    'Программа отправлена в архив. Отдых '
+                        '${program.restDaysAfter} дней, затем новый цикл '
+                        'с новыми якорями (архив → «Новый цикл»).',
                   )
                 : _dayIndex < program.days.length - 1
                     ? (

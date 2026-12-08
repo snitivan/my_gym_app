@@ -63,7 +63,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   Future<void> _load() async {
     final repo = ref.read(repositoryProvider);
     final workouts = await repo.workouts();
-    final programs = await repo.programs();
+    final programs = await repo.programs(includeArchived: true);
     if (!mounted) return;
     setState(() {
       _workouts = workouts;

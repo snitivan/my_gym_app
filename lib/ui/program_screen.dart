@@ -6,6 +6,7 @@ import '../core/program.dart';
 import '../core/serialization.dart';
 import '../data/excel_export.dart';
 import '../data/file_save.dart';
+import '../data/repository.dart';
 import 'providers.dart';
 import 'program_editor_screen.dart';
 import 'workout_screen.dart';
@@ -46,6 +47,46 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
   void initState() {
     super.initState();
     _program = widget.program;
+    _loadMeta();
+  }
+
+  ProgramMeta? _meta;
+
+  Future<void> _loadMeta() async {
+    final meta =
+        await ref.read(repositoryProvider).programMeta(_program.id);
+    if (!mounted) return;
+    setState(() => _meta = meta);
+  }
+
+  Future<void> _archive() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Отправить «${_program.name}» в архив?'),
+        content: const Text(
+            'Программа исчезнет из активного списка; журнал и рекорды '
+            'останутся. Вернуть можно из архива.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('В архив'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await ref.read(repositoryProvider).archiveProgram(_program.id);
+    ref.invalidate(programsProvider);
+    await _loadMeta();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Программа в архиве')),
+    );
   }
 
   void _update(Program next) {
@@ -413,6 +454,11 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
             tooltip: 'Тренировка',
           ),
           IconButton(
+            onPressed: _archive,
+            icon: const Icon(Icons.archive_outlined),
+            tooltip: 'В архив',
+          ),
+          IconButton(
             onPressed: _showVersions,
             icon: const Icon(Icons.history),
             tooltip: 'Версии программы',
@@ -427,6 +473,22 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (_meta?.startedAt != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                'Цикл: старт '
+                '${_meta!.startedAt!.day.toString().padLeft(2, '0')}.'
+                '${_meta!.startedAt!.month.toString().padLeft(2, '0')}.'
+                '${_meta!.startedAt!.year}'
+                '${_meta?.completedAt != null ? ' • завершён '
+                    '${_meta!.completedAt!.day.toString().padLeft(2, '0')}.'
+                    '${_meta!.completedAt!.month.toString().padLeft(2, '0')}.'
+                    '${_meta!.completedAt!.year}' : ''}'
+                '${_meta?.archivedAt != null ? ' • в архиве' : ''}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           Row(
             children: [
               Text('Недель: ${_program.weeks}'),

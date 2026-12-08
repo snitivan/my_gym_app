@@ -66,16 +66,24 @@ void main() {
     await tester.tap(find.text('Закрыть'));
     await tester.pump();
 
-    // Рекорды: статистика и график
+    // Рекорды: страница личных рекордов, затем калькулятор и график
     await tester.tap(find.text('Рекорды'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('Макс вес'), findsOneWidget);
+    expect(find.textContaining('Макс вес: 85 кг'), findsOneWidget);
+    expect(find.textContaining('Лучший 1RM:'), findsNWidgets(2));
+    await tester.tap(find.byTooltip('Калькулятор и замеры'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(CustomPaint), findsWidgets);
+    await tester.pageBack();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
     // Удаление программы с подтверждением; журнал остаётся
-    await tester.tap(find.text('Программы'));
+    await tester.tap(find.byIcon(Icons.list_alt));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Этап 1 история'), findsOneWidget);
     await tester.tap(find.byTooltip('Удалить программу'));
     await tester.pump();

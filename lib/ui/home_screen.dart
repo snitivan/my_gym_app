@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'calendar_screen.dart';
 import 'history_screen.dart';
-import 'max_screen.dart';
 import 'programs_screen.dart';
 import 'records_screen.dart';
 import 'settings_screen.dart';
@@ -23,9 +23,9 @@ class _HomeScreenState extends State<HomeScreen> {
         index: _index,
         children: const [
           ProgramsScreen(),
+          CalendarScreen(),
           HistoryScreen(),
           RecordsScreen(),
-          MaxScreen(),
           SettingsScreen(),
         ],
       ),
@@ -34,10 +34,11 @@ class _HomeScreenState extends State<HomeScreen> {
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.list_alt), label: 'Программы'),
+          NavigationDestination(
+              icon: Icon(Icons.calendar_month), label: 'Календарь'),
           NavigationDestination(icon: Icon(Icons.history), label: 'История'),
           NavigationDestination(
               icon: Icon(Icons.emoji_events), label: 'Рекорды'),
-          NavigationDestination(icon: Icon(Icons.calculate), label: '1RM'),
           NavigationDestination(icon: Icon(Icons.settings), label: 'Настройки'),
         ],
       ),

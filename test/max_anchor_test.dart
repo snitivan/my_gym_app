@@ -45,8 +45,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    await tester.tap(find.text('1RM'));
+    await tester.tap(find.text('Рекорды'));
     await tester.pump();
+    await tester.tap(find.byTooltip('Калькулятор и замеры'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.byType(DropdownButton<String>));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -89,8 +92,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    await tester.tap(find.text('1RM'));
+    await tester.tap(find.text('Рекорды'));
     await tester.pump();
+    await tester.tap(find.byTooltip('Калькулятор и замеры'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.byType(DropdownButton<String>));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

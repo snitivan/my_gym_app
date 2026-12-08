@@ -17,6 +17,12 @@ class Programs extends Table {
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 
+  /// Даты цикла: старт (первая тренировка) и завершение (последний день
+  /// последней недели); archivedAt — программа ушла в архив.
+  DateTimeColumn get startedAt => dateTime().nullable()();
+  DateTimeColumn get completedAt => dateTime().nullable()();
+  DateTimeColumn get archivedAt => dateTime().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -112,7 +118,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -124,6 +130,11 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(setLogs, setLogs.forced);
             await m.createTable(exerciseComments);
             await m.createTable(maxTests);
+          }
+          if (from < 3) {
+            await m.addColumn(programs, programs.startedAt);
+            await m.addColumn(programs, programs.completedAt);
+            await m.addColumn(programs, programs.archivedAt);
           }
         },
       );
