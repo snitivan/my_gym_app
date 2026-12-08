@@ -25,16 +25,38 @@ String exerciseName(Program? program, String exerciseId) {
   return exerciseId;
 }
 
-/// Состав тренировки по матрице: «упражнение: разогрев1/разогрев2/рабочий × повторы».
+/// Состав тренировки: по упражнению — сеты с повторениями и весами
+/// («1×5 (60 кг) + 1×5 (66 кг) + 3×5 (75 кг)») и комментарий упражнения.
 List<String> sessionLines(Program program, int week, int dayIndex) {
   if (dayIndex < 0 || dayIndex >= program.days.length) return const [];
   final resolved = resolveWeek(program, week)[dayIndex];
-  return [
-    for (final p in resolved)
-      '${p.slot.exercise.name}: '
-      '${p.weights.every((w) => w == null) ? 'свой вес' : p.weights.take(3).map((w) => w == null ? '—' : (w == w.roundToDouble() ? w.toStringAsFixed(0) : w.toString())).join('/')}'
-      ' × ${p.slot.scheme.reps}',
-  ];
+  final lines = <String>[];
+  for (final p in resolved) {
+    final scheme = p.slot.scheme;
+    final weights = p.weights;
+    String weightAt(int i) {
+      final v = i < weights.length ? weights[i] : weights.last;
+      return v == null
+          ? 'свой вес'
+          : '${v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString()} кг';
+    }
+
+    final parts = <String>[];
+    if (scheme.matrix) {
+      final warm = scheme.sets - 3;
+      for (var i = 0; i < warm; i++) {
+        parts.add('1×${scheme.reps} (${weightAt(i)})');
+      }
+      parts.add('3×${scheme.reps} (${weightAt(warm)})');
+    } else {
+      parts.add('${scheme.sets}×${scheme.reps} (${weightAt(0)})');
+    }
+    lines.add('${p.slot.exercise.name}: ${parts.join(' + ')}');
+    if (p.slot.note != null) {
+      lines.add('  Комментарий: ${p.slot.note}');
+    }
+  }
+  return lines;
 }
 
 /// Детали выполненной тренировки: сеты план/факт, комментарии, заметка.

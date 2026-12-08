@@ -355,7 +355,12 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
             '${day.slots[solo.$2].exercise.name}: ${sets.length} сетов '
                 'записано в журнал. Неделя программы не изменена.',
           )
-        : switch (action) {
+        : program.id.startsWith('unique-')
+            ? (
+                'Тренировка записана',
+                'Уникальная тренировка сохранена в журнал и архив.',
+              )
+            : switch (action) {
             ProgressionAction.advanceWeek => _week >= program.weeks
                 ? (
                     'Цикл завершён!',

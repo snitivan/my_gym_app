@@ -47,6 +47,7 @@ Map<String, dynamic> slotToJson(ExerciseSlot s) => {
         },
       if (s.note != null) 'note': s.note,
       if (s.weekOffset != 0) 'weekOffset': s.weekOffset,
+      if (s.fixedWeight != null) 'fixedWeight': s.fixedWeight,
     };
 
 ExerciseSlot slotFromJson(Map<String, dynamic> j) {
@@ -72,6 +73,7 @@ ExerciseSlot slotFromJson(Map<String, dynamic> j) {
           ),
     note: j['note'] as String?,
     weekOffset: (j['weekOffset'] as num?)?.toInt() ?? 0,
+    fixedWeight: (j['fixedWeight'] as num?)?.toDouble(),
   );
 }
 

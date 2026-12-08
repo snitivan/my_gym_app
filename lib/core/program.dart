@@ -68,6 +68,7 @@ class ExerciseSlot {
     this.percentOf,
     this.note,
     this.weekOffset = 0,
+    this.fixedWeight,
   });
 
   final Exercise exercise;
@@ -83,6 +84,9 @@ class ExerciseSlot {
   /// Индивидуальный сдвиг недели упражнения относительно недели программы
   /// (упражнения могут прогрессировать в разном темпе).
   final int weekOffset;
+
+  /// Фиксированный вес всех сетов вне матрицы (уникальные тренировки).
+  final double? fixedWeight;
 
   WeightMatrix get matrix => WeightMatrix(
         anchor: anchor ?? 0,
@@ -157,7 +161,7 @@ List<List<SlotPrescription>> resolveWeek(Program program, int programWeek) {
           ),
       ];
     } else {
-      base = List<double?>.filled(slot.scheme.sets, null);
+      base = List<double?>.filled(slot.scheme.sets, slot.fixedWeight);
     }
     return [
       for (var i = 0; i < base.length; i++)

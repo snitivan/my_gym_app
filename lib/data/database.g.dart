@@ -2863,8 +2863,25 @@ class $PlannedWorkoutsTable extends PlannedWorkouts
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
   @override
-  List<GeneratedColumn> get $columns => [id, programId, week, dayIndex, date];
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+    'note',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    programId,
+    week,
+    dayIndex,
+    date,
+    note,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -2912,6 +2929,12 @@ class $PlannedWorkoutsTable extends PlannedWorkouts
     } else if (isInserting) {
       context.missing(_dateMeta);
     }
+    if (data.containsKey('note')) {
+      context.handle(
+        _noteMeta,
+        note.isAcceptableOrUnknown(data['note']!, _noteMeta),
+      );
+    }
     return context;
   }
 
@@ -2941,6 +2964,10 @@ class $PlannedWorkoutsTable extends PlannedWorkouts
         DriftSqlType.dateTime,
         data['${effectivePrefix}date'],
       )!,
+      note: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note'],
+      )!,
     );
   }
 
@@ -2957,12 +2984,14 @@ class PlannedWorkoutRow extends DataClass
   final int week;
   final int dayIndex;
   final DateTime date;
+  final String note;
   const PlannedWorkoutRow({
     required this.id,
     required this.programId,
     required this.week,
     required this.dayIndex,
     required this.date,
+    required this.note,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2972,6 +3001,7 @@ class PlannedWorkoutRow extends DataClass
     map['week'] = Variable<int>(week);
     map['day_index'] = Variable<int>(dayIndex);
     map['date'] = Variable<DateTime>(date);
+    map['note'] = Variable<String>(note);
     return map;
   }
 
@@ -2982,6 +3012,7 @@ class PlannedWorkoutRow extends DataClass
       week: Value(week),
       dayIndex: Value(dayIndex),
       date: Value(date),
+      note: Value(note),
     );
   }
 
@@ -2996,6 +3027,7 @@ class PlannedWorkoutRow extends DataClass
       week: serializer.fromJson<int>(json['week']),
       dayIndex: serializer.fromJson<int>(json['dayIndex']),
       date: serializer.fromJson<DateTime>(json['date']),
+      note: serializer.fromJson<String>(json['note']),
     );
   }
   @override
@@ -3007,6 +3039,7 @@ class PlannedWorkoutRow extends DataClass
       'week': serializer.toJson<int>(week),
       'dayIndex': serializer.toJson<int>(dayIndex),
       'date': serializer.toJson<DateTime>(date),
+      'note': serializer.toJson<String>(note),
     };
   }
 
@@ -3016,12 +3049,14 @@ class PlannedWorkoutRow extends DataClass
     int? week,
     int? dayIndex,
     DateTime? date,
+    String? note,
   }) => PlannedWorkoutRow(
     id: id ?? this.id,
     programId: programId ?? this.programId,
     week: week ?? this.week,
     dayIndex: dayIndex ?? this.dayIndex,
     date: date ?? this.date,
+    note: note ?? this.note,
   );
   PlannedWorkoutRow copyWithCompanion(PlannedWorkoutsCompanion data) {
     return PlannedWorkoutRow(
@@ -3030,6 +3065,7 @@ class PlannedWorkoutRow extends DataClass
       week: data.week.present ? data.week.value : this.week,
       dayIndex: data.dayIndex.present ? data.dayIndex.value : this.dayIndex,
       date: data.date.present ? data.date.value : this.date,
+      note: data.note.present ? data.note.value : this.note,
     );
   }
 
@@ -3040,13 +3076,14 @@ class PlannedWorkoutRow extends DataClass
           ..write('programId: $programId, ')
           ..write('week: $week, ')
           ..write('dayIndex: $dayIndex, ')
-          ..write('date: $date')
+          ..write('date: $date, ')
+          ..write('note: $note')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, programId, week, dayIndex, date);
+  int get hashCode => Object.hash(id, programId, week, dayIndex, date, note);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -3055,7 +3092,8 @@ class PlannedWorkoutRow extends DataClass
           other.programId == this.programId &&
           other.week == this.week &&
           other.dayIndex == this.dayIndex &&
-          other.date == this.date);
+          other.date == this.date &&
+          other.note == this.note);
 }
 
 class PlannedWorkoutsCompanion extends UpdateCompanion<PlannedWorkoutRow> {
@@ -3064,12 +3102,14 @@ class PlannedWorkoutsCompanion extends UpdateCompanion<PlannedWorkoutRow> {
   final Value<int> week;
   final Value<int> dayIndex;
   final Value<DateTime> date;
+  final Value<String> note;
   const PlannedWorkoutsCompanion({
     this.id = const Value.absent(),
     this.programId = const Value.absent(),
     this.week = const Value.absent(),
     this.dayIndex = const Value.absent(),
     this.date = const Value.absent(),
+    this.note = const Value.absent(),
   });
   PlannedWorkoutsCompanion.insert({
     this.id = const Value.absent(),
@@ -3077,6 +3117,7 @@ class PlannedWorkoutsCompanion extends UpdateCompanion<PlannedWorkoutRow> {
     required int week,
     required int dayIndex,
     required DateTime date,
+    this.note = const Value.absent(),
   }) : programId = Value(programId),
        week = Value(week),
        dayIndex = Value(dayIndex),
@@ -3087,6 +3128,7 @@ class PlannedWorkoutsCompanion extends UpdateCompanion<PlannedWorkoutRow> {
     Expression<int>? week,
     Expression<int>? dayIndex,
     Expression<DateTime>? date,
+    Expression<String>? note,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -3094,6 +3136,7 @@ class PlannedWorkoutsCompanion extends UpdateCompanion<PlannedWorkoutRow> {
       if (week != null) 'week': week,
       if (dayIndex != null) 'day_index': dayIndex,
       if (date != null) 'date': date,
+      if (note != null) 'note': note,
     });
   }
 
@@ -3103,6 +3146,7 @@ class PlannedWorkoutsCompanion extends UpdateCompanion<PlannedWorkoutRow> {
     Value<int>? week,
     Value<int>? dayIndex,
     Value<DateTime>? date,
+    Value<String>? note,
   }) {
     return PlannedWorkoutsCompanion(
       id: id ?? this.id,
@@ -3110,6 +3154,7 @@ class PlannedWorkoutsCompanion extends UpdateCompanion<PlannedWorkoutRow> {
       week: week ?? this.week,
       dayIndex: dayIndex ?? this.dayIndex,
       date: date ?? this.date,
+      note: note ?? this.note,
     );
   }
 
@@ -3131,6 +3176,9 @@ class PlannedWorkoutsCompanion extends UpdateCompanion<PlannedWorkoutRow> {
     if (date.present) {
       map['date'] = Variable<DateTime>(date.value);
     }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
     return map;
   }
 
@@ -3141,7 +3189,8 @@ class PlannedWorkoutsCompanion extends UpdateCompanion<PlannedWorkoutRow> {
           ..write('programId: $programId, ')
           ..write('week: $week, ')
           ..write('dayIndex: $dayIndex, ')
-          ..write('date: $date')
+          ..write('date: $date, ')
+          ..write('note: $note')
           ..write(')'))
         .toString();
   }
@@ -4691,6 +4740,7 @@ typedef $$PlannedWorkoutsTableCreateCompanionBuilder =
       required int week,
       required int dayIndex,
       required DateTime date,
+      Value<String> note,
     });
 typedef $$PlannedWorkoutsTableUpdateCompanionBuilder =
     PlannedWorkoutsCompanion Function({
@@ -4699,6 +4749,7 @@ typedef $$PlannedWorkoutsTableUpdateCompanionBuilder =
       Value<int> week,
       Value<int> dayIndex,
       Value<DateTime> date,
+      Value<String> note,
     });
 
 class $$PlannedWorkoutsTableFilterComposer
@@ -4732,6 +4783,11 @@ class $$PlannedWorkoutsTableFilterComposer
 
   ColumnFilters<DateTime> get date => $composableBuilder(
     column: $table.date,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get note => $composableBuilder(
+    column: $table.note,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -4769,6 +4825,11 @@ class $$PlannedWorkoutsTableOrderingComposer
     column: $table.date,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PlannedWorkoutsTableAnnotationComposer
@@ -4794,6 +4855,9 @@ class $$PlannedWorkoutsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get date =>
       $composableBuilder(column: $table.date, builder: (column) => column);
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
 }
 
 class $$PlannedWorkoutsTableTableManager
@@ -4838,12 +4902,14 @@ class $$PlannedWorkoutsTableTableManager
                 Value<int> week = const Value.absent(),
                 Value<int> dayIndex = const Value.absent(),
                 Value<DateTime> date = const Value.absent(),
+                Value<String> note = const Value.absent(),
               }) => PlannedWorkoutsCompanion(
                 id: id,
                 programId: programId,
                 week: week,
                 dayIndex: dayIndex,
                 date: date,
+                note: note,
               ),
           createCompanionCallback:
               ({
@@ -4852,12 +4918,14 @@ class $$PlannedWorkoutsTableTableManager
                 required int week,
                 required int dayIndex,
                 required DateTime date,
+                Value<String> note = const Value.absent(),
               }) => PlannedWorkoutsCompanion.insert(
                 id: id,
                 programId: programId,
                 week: week,
                 dayIndex: dayIndex,
                 date: date,
+                note: note,
               ),
           withReferenceMapper: (p0) => p0
               .map((e) => (e.readTable(table), BaseReferences(db, table, e)))

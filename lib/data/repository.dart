@@ -348,13 +348,25 @@ class GymRepository {
     required int week,
     required int dayIndex,
     required DateTime date,
+    String note = '',
   }) =>
       db.into(db.plannedWorkouts).insert(PlannedWorkoutsCompanion.insert(
             programId: programId,
             week: week,
             dayIndex: dayIndex,
             date: date,
+            note: Value(note),
           ));
+
+  Future<void> updatePlan(int id,
+      {DateTime? date, int? dayIndex, String? note}) async {
+    await (db.update(db.plannedWorkouts)..where((t) => t.id.equals(id)))
+        .write(PlannedWorkoutsCompanion(
+      date: date == null ? const Value.absent() : Value(date),
+      dayIndex: dayIndex == null ? const Value.absent() : Value(dayIndex),
+      note: note == null ? const Value.absent() : Value(note),
+    ));
+  }
 
   Future<List<PlannedWorkoutRow>> allPlans() =>
       (db.select(db.plannedWorkouts)

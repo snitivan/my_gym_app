@@ -5,6 +5,7 @@ import '../core/program.dart';
 import '../data/database.dart';
 import '../data/rest_notification.dart';
 import 'providers.dart';
+import 'unique_workout_screen.dart';
 import 'workout_detail.dart';
 import 'workout_screen.dart';
 
@@ -34,6 +35,194 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   Map<DateTime, List<PlannedWorkoutRow>> _plansByDay = {};
   Map<String, Program> _programs = {};
   bool _loading = true;
+  final List<TextEditingController> _dialogControllers = [];
+
+  TextEditingController _newController([String text = '']) {
+    final controller = TextEditingController(text: text);
+    _dialogControllers.add(controller);
+    return controller;
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _dialogControllers) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  String _planDayName(PlannedWorkoutRow p) {
+    final pr = _programs[p.programId];
+    if (pr != null && p.dayIndex >= 0 && p.dayIndex < pr.days.length) {
+      return pr.days[p.dayIndex].name;
+    }
+    return 'день ${p.dayIndex + 1}';
+  }
+
+  bool _isMissed(PlannedWorkoutRow p) {
+    if (!p.date.isBefore(DateTime.now())) return false;
+    final done = (_byDay[_dayKey(p.date)] ?? []).any((w) =>
+        w.programId == p.programId &&
+        w.week == p.week &&
+        w.dayIndex == p.dayIndex);
+    return !done;
+  }
+
+  PopupMenuButton<String> _planMenu(PlannedWorkoutRow p,
+      {BuildContext? dialogCtx}) {
+    return PopupMenuButton<String>(
+      icon: const Icon(Icons.more_vert, size: 18),
+      onSelected: (action) async {
+        if (dialogCtx != null) Navigator.pop(dialogCtx);
+        if (action == 'edit') await _editPlan(p);
+        if (action == 'tomorrow') await _movePlanTomorrow(p);
+        if (action == 'delete') {
+          await ref.read(repositoryProvider).deletePlan(p.id);
+          await cancelPlanNotification(p.id);
+          await _load();
+        }
+      },
+      itemBuilder: (ctx) => [
+        const PopupMenuItem(value: 'edit', child: Text('Изменить план')),
+        const PopupMenuItem(
+            value: 'tomorrow', child: Text('Перенести на завтра')),
+        const PopupMenuItem(value: 'delete', child: Text('Удалить план')),
+      ],
+    );
+  }
+
+  Future<void> _movePlanTomorrow(PlannedWorkoutRow p) async {
+    final now = DateTime.now();
+    final when = DateTime(
+        now.year, now.month, now.day + 1, p.date.hour, p.date.minute);
+    final repo = ref.read(repositoryProvider);
+    await repo.updatePlan(p.id, date: when);
+    await cancelPlanNotification(p.id);
+    final program = _programs[p.programId];
+    await schedulePlanNotification(
+      p.id,
+      when,
+      'Тренировка запланирована',
+      '${program?.name ?? p.programId} • неделя ${p.week} • '
+      '${_planDayName(p)}',
+    );
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('План перенесён на ${_fmtDate(when)}')),
+    );
+  }
+
+  Future<void> _editPlan(PlannedWorkoutRow p) async {
+    final program = _programs[p.programId];
+    if (program == null) return;
+    var date = DateTime(p.date.year, p.date.month, p.date.day);
+    var time = TimeOfDay(hour: p.date.hour, minute: p.date.minute);
+    var dayIndex = p.dayIndex;
+    final noteController = _newController(p.note);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Изменить план'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('Дата: ${_fmtDate(date)}'),
+                trailing: const Icon(Icons.event),
+                onTap: () async {
+                  final picked = await showDatePicker(
+                    context: ctx,
+                    initialDate: date,
+                    firstDate: DateTime(2020),
+                    lastDate: DateTime(2100),
+                  );
+                  if (picked != null) setDialogState(() => date = picked);
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('Время: ${time.format(ctx)}'),
+                trailing: const Icon(Icons.access_time),
+                onTap: () async {
+                  final picked =
+                      await showTimePicker(context: ctx, initialTime: time);
+                  if (picked != null) setDialogState(() => time = picked);
+                },
+              ),
+              DropdownButton<int>(
+                value: dayIndex,
+                isExpanded: true,
+                items: [
+                  for (var d = 0; d < program.days.length; d++)
+                    DropdownMenuItem(
+                        value: d, child: Text(program.days[d].name)),
+                ],
+                onChanged: (v) =>
+                    setDialogState(() => dayIndex = v ?? dayIndex),
+              ),
+              TextField(
+                controller: noteController,
+                decoration:
+                    const InputDecoration(labelText: 'Комментарий к плану'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Сохранить'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final repo = ref.read(repositoryProvider);
+    // замена целевого дня: если на выбранный день уже есть план той же
+    // недели — дни обмениваются (пт ↔ пн)
+    if (dayIndex != p.dayIndex) {
+      final others = await repo.allPlans();
+      for (final o in others) {
+        if (o.id != p.id &&
+            o.programId == p.programId &&
+            o.week == p.week &&
+            o.dayIndex == dayIndex) {
+          await repo.updatePlan(o.id, dayIndex: p.dayIndex);
+          await cancelPlanNotification(o.id);
+          await schedulePlanNotification(
+            o.id,
+            o.date,
+            'Тренировка запланирована',
+            '${program.name} • неделя ${o.week} • '
+            '${program.days[p.dayIndex].name}',
+          );
+        }
+      }
+    }
+    final when =
+        DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    await repo.updatePlan(p.id,
+        date: when, dayIndex: dayIndex, note: noteController.text.trim());
+    await cancelPlanNotification(p.id);
+    await schedulePlanNotification(
+      p.id,
+      when,
+      'Тренировка запланирована',
+      '${program.name} • неделя ${p.week} • ${program.days[dayIndex].name}',
+    );
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('План обновлён')),
+    );
+  }
 
   @override
   void initState() {
@@ -122,21 +311,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                 'План ${p.date.hour.toString().padLeft(2, '0')}:'
                                 '${p.date.minute.toString().padLeft(2, '0')}'
                                 ' • ${_programs[p.programId]?.name ?? p.programId}'
-                                ' • неделя ${p.week} • день ${p.dayIndex + 1}',
+                                ' • неделя ${p.week} • ${_planDayName(p)}'
+                                '${_isMissed(p) ? ' • пропущена' : ''}',
                               ),
                             ),
                           ),
-                          IconButton(
-                            tooltip: 'Удалить план',
-                            icon: const Icon(Icons.delete_outline, size: 18),
-                            onPressed: () async {
-                              Navigator.pop(ctx);
-                              await ref.read(repositoryProvider).deletePlan(p.id);
-                              await cancelPlanNotification(p.id);
-                              await _load();
-                              if (mounted) _openDay(day);
-                            },
-                          ),
+                          _planMenu(p, dialogCtx: ctx),
                         ],
                       ),
                       if (_programs[p.programId] != null)
@@ -144,6 +324,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                             _programs[p.programId]!, p.week, p.dayIndex))
                           Text(line,
                               style: Theme.of(ctx).textTheme.bodySmall),
+                      if (p.note.isNotEmpty)
+                        Text('Комментарий: ${p.note}',
+                            style: Theme.of(ctx).textTheme.bodySmall),
                     ],
                   ),
                 ),
@@ -168,6 +351,15 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               _addWorkout(day);
             },
             child: const Text('Добавить тренировку'),
+          ),
+          FilledButton.tonal(
+            onPressed: () {
+              Navigator.pop(ctx);
+              Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => UniqueWorkoutScreen(date: day),
+              ));
+            },
+            child: const Text('Уникальная'),
           ),
         ],
       ),
@@ -482,8 +674,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       title: Text('${fmtDate(p.date)} ${fmtTime(p.date)}'),
                       subtitle: Text(
                         '${_programs[p.programId]?.name ?? p.programId}'
-                        ' • неделя ${p.week} • день ${p.dayIndex + 1}\n'
-                        '${(_programs[p.programId] == null ? <String>[] : sessionLines(_programs[p.programId]!, p.week, p.dayIndex)).join('\n')}',
+                        ' • неделя ${p.week} • ${_planDayName(p)}\n'
+                        '${(_programs[p.programId] == null ? <String>[] : sessionLines(_programs[p.programId]!, p.week, p.dayIndex)).join('\n')}'
+                        '${p.note.isNotEmpty ? '\nКомментарий: ${p.note}' : ''}',
                       ),
                       isThreeLine: true,
                       onTap: () {
@@ -498,15 +691,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                           ),
                         ));
                       },
-                      trailing: IconButton(
-                        tooltip: 'Удалить план',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () async {
-                          await ref.read(repositoryProvider).deletePlan(p.id);
-                          await cancelPlanNotification(p.id);
-                          await _load();
-                        },
-                      ),
+                      trailing: _planMenu(p),
                     ),
                   ),
               ],

@@ -100,6 +100,7 @@ class PlannedWorkouts extends Table {
   IntColumn get week => integer()();
   IntColumn get dayIndex => integer()();
   DateTimeColumn get date => dateTime()();
+  TextColumn get note => text().withDefault(const Constant(''))();
 }
 
 @DriftDatabase(tables: [
@@ -129,7 +130,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -149,6 +150,9 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 4) {
             await m.createTable(plannedWorkouts);
+          }
+          if (from == 4) {
+            await m.addColumn(plannedWorkouts, plannedWorkouts.note);
           }
         },
       );

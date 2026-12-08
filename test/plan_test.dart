@@ -65,16 +65,16 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.textContaining('План 18:00'), findsOneWidget);
-    expect(find.textContaining('Жим лёжа: 60/66/75 × 5'), findsOneWidget);
+    expect(find.textContaining('3×5 (75 кг)'), findsOneWidget);
 
-    // удаление плана
-    await tester.tap(find.byTooltip('Удалить план'));
+    // удаление плана через меню
+    await tester.tap(find.byType(PopupMenuButton<String>).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Удалить план'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(await repo.allPlans(), isEmpty);
-    await tester.tap(find.text('Закрыть'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
 
     // будущий план виден в списке «Ближайшие планы»
     await repo.addPlan(
