@@ -87,6 +87,11 @@ void main() {
     ));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
+    if (find.text('Пропущенные тренировки').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Позже'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
     await tester.tap(find.text('Календарь'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));

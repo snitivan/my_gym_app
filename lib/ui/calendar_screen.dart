@@ -76,6 +76,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         if (dialogCtx != null) Navigator.pop(dialogCtx);
         if (action == 'edit') await _editPlan(p);
         if (action == 'tomorrow') await _movePlanTomorrow(p);
+        if (action == 'date') await _movePlanToDate(p);
         if (action == 'delete') {
           await ref.read(repositoryProvider).deletePlan(p.id);
           await cancelPlanNotification(p.id);
@@ -86,6 +87,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         const PopupMenuItem(value: 'edit', child: Text('Изменить план')),
         const PopupMenuItem(
             value: 'tomorrow', child: Text('Перенести на завтра')),
+        const PopupMenuItem(value: 'date', child: Text('Перенести на дату…')),
         const PopupMenuItem(value: 'delete', child: Text('Удалить план')),
       ],
     );
@@ -95,6 +97,35 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final now = DateTime.now();
     final when = DateTime(
         now.year, now.month, now.day + 1, p.date.hour, p.date.minute);
+    final repo = ref.read(repositoryProvider);
+    await repo.updatePlan(p.id, date: when);
+    await cancelPlanNotification(p.id);
+    final program = _programs[p.programId];
+    await schedulePlanNotification(
+      p.id,
+      when,
+      'Тренировка запланирована',
+      '${program?.name ?? p.programId} • неделя ${p.week} • '
+      '${_planDayName(p)}',
+    );
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('План перенесён на ${_fmtDate(when)}')),
+    );
+  }
+
+  Future<void> _movePlanToDate(PlannedWorkoutRow p) async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: p.date.isBefore(now) ? now : p.date,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: DateTime(2100),
+    );
+    if (picked == null || !mounted) return;
+    final when = DateTime(
+        picked.year, picked.month, picked.day, p.date.hour, p.date.minute);
     final repo = ref.read(repositoryProvider);
     await repo.updatePlan(p.id, date: when);
     await cancelPlanNotification(p.id);
@@ -707,22 +738,30 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   const Text('Пропущенных планов нет.'),
                 for (final p in missedPlans)
                   Card(
-                    child: ListTile(
-                      title: Text('${fmtDate(p.date)} ${fmtTime(p.date)}'),
-                      subtitle: Text(
-                        '${_programs[p.programId]?.name ?? p.programId}'
-                        ' • неделя ${p.week} • ${_planDayName(p)}',
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          TextButton(
-                            onPressed: () => _movePlanTomorrow(p),
-                            child: const Text('На завтра'),
+                    child: Column(
+                      children: [
+                        ListTile(
+                          title: Text('${fmtDate(p.date)} ${fmtTime(p.date)}'),
+                          subtitle: Text(
+                            '${_programs[p.programId]?.name ?? p.programId}'
+                            ' • неделя ${p.week} • ${_planDayName(p)}',
                           ),
-                          _planMenu(p),
-                        ],
-                      ),
+                          trailing: _planMenu(p),
+                        ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            TextButton(
+                              onPressed: () => _movePlanTomorrow(p),
+                              child: const Text('На завтра'),
+                            ),
+                            TextButton(
+                              onPressed: () => _movePlanToDate(p),
+                              child: const Text('На дату…'),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
               ],
