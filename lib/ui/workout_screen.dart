@@ -333,6 +333,12 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
       comments: comments,
     );
     await repo.setCycleStart(program.id, workoutDate);
+    // выполненный план снимается вместе с напоминанием
+    final removedPlans = await repo.deletePlansFor(
+        program.id, _week, _dayIndex, workoutDate);
+    for (final planId in removedPlans) {
+      await cancelPlanNotification(planId);
+    }
     final cycleDone = solo == null &&
         action == ProgressionAction.advanceWeek &&
         _week >= program.weeks &&

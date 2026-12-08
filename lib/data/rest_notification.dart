@@ -81,3 +81,57 @@ Future<void> cancelRestEnd() async {
     debugPrint('rest notification cancel: $e');
   }
 }
+
+const _planDetails = NotificationDetails(
+  android: AndroidNotificationDetails(
+    'workout_plan',
+    'План тренировок',
+    channelDescription: 'Напоминания о запланированных тренировках',
+    importance: Importance.high,
+    priority: Priority.high,
+  ),
+  iOS: DarwinNotificationDetails(),
+);
+
+/// Напоминание о запланированной тренировке в назначенные дату и время.
+Future<void> schedulePlanNotification(
+    int planId, DateTime when, String title, String body) async {
+  if (isFlutterTest) return;
+  try {
+    await _ensureInit();
+    final id = 2000 + planId;
+    await _plugin.cancel(id: id);
+    final scheduled = tz.TZDateTime.from(when.toUtc(), tz.UTC);
+    try {
+      await _plugin.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: scheduled,
+        notificationDetails: _planDetails,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      );
+    } on PlatformException {
+      await _plugin.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: scheduled,
+        notificationDetails: _planDetails,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    }
+  } catch (e) {
+    debugPrint('plan notification schedule: $e');
+  }
+}
+
+Future<void> cancelPlanNotification(int planId) async {
+  if (isFlutterTest) return;
+  try {
+    await _ensureInit();
+    await _plugin.cancel(id: 2000 + planId);
+  } catch (e) {
+    debugPrint('plan notification cancel: $e');
+  }
+}

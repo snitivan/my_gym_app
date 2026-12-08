@@ -2804,6 +2804,349 @@ class SettingsCompanion extends UpdateCompanion<SettingRow> {
   }
 }
 
+class $PlannedWorkoutsTable extends PlannedWorkouts
+    with TableInfo<$PlannedWorkoutsTable, PlannedWorkoutRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PlannedWorkoutsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _programIdMeta = const VerificationMeta(
+    'programId',
+  );
+  @override
+  late final GeneratedColumn<String> programId = GeneratedColumn<String>(
+    'program_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _weekMeta = const VerificationMeta('week');
+  @override
+  late final GeneratedColumn<int> week = GeneratedColumn<int>(
+    'week',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dayIndexMeta = const VerificationMeta(
+    'dayIndex',
+  );
+  @override
+  late final GeneratedColumn<int> dayIndex = GeneratedColumn<int>(
+    'day_index',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dateMeta = const VerificationMeta('date');
+  @override
+  late final GeneratedColumn<DateTime> date = GeneratedColumn<DateTime>(
+    'date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, programId, week, dayIndex, date];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'planned_workouts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PlannedWorkoutRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('program_id')) {
+      context.handle(
+        _programIdMeta,
+        programId.isAcceptableOrUnknown(data['program_id']!, _programIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_programIdMeta);
+    }
+    if (data.containsKey('week')) {
+      context.handle(
+        _weekMeta,
+        week.isAcceptableOrUnknown(data['week']!, _weekMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_weekMeta);
+    }
+    if (data.containsKey('day_index')) {
+      context.handle(
+        _dayIndexMeta,
+        dayIndex.isAcceptableOrUnknown(data['day_index']!, _dayIndexMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dayIndexMeta);
+    }
+    if (data.containsKey('date')) {
+      context.handle(
+        _dateMeta,
+        date.isAcceptableOrUnknown(data['date']!, _dateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PlannedWorkoutRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PlannedWorkoutRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      programId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}program_id'],
+      )!,
+      week: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}week'],
+      )!,
+      dayIndex: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}day_index'],
+      )!,
+      date: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}date'],
+      )!,
+    );
+  }
+
+  @override
+  $PlannedWorkoutsTable createAlias(String alias) {
+    return $PlannedWorkoutsTable(attachedDatabase, alias);
+  }
+}
+
+class PlannedWorkoutRow extends DataClass
+    implements Insertable<PlannedWorkoutRow> {
+  final int id;
+  final String programId;
+  final int week;
+  final int dayIndex;
+  final DateTime date;
+  const PlannedWorkoutRow({
+    required this.id,
+    required this.programId,
+    required this.week,
+    required this.dayIndex,
+    required this.date,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['program_id'] = Variable<String>(programId);
+    map['week'] = Variable<int>(week);
+    map['day_index'] = Variable<int>(dayIndex);
+    map['date'] = Variable<DateTime>(date);
+    return map;
+  }
+
+  PlannedWorkoutsCompanion toCompanion(bool nullToAbsent) {
+    return PlannedWorkoutsCompanion(
+      id: Value(id),
+      programId: Value(programId),
+      week: Value(week),
+      dayIndex: Value(dayIndex),
+      date: Value(date),
+    );
+  }
+
+  factory PlannedWorkoutRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PlannedWorkoutRow(
+      id: serializer.fromJson<int>(json['id']),
+      programId: serializer.fromJson<String>(json['programId']),
+      week: serializer.fromJson<int>(json['week']),
+      dayIndex: serializer.fromJson<int>(json['dayIndex']),
+      date: serializer.fromJson<DateTime>(json['date']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'programId': serializer.toJson<String>(programId),
+      'week': serializer.toJson<int>(week),
+      'dayIndex': serializer.toJson<int>(dayIndex),
+      'date': serializer.toJson<DateTime>(date),
+    };
+  }
+
+  PlannedWorkoutRow copyWith({
+    int? id,
+    String? programId,
+    int? week,
+    int? dayIndex,
+    DateTime? date,
+  }) => PlannedWorkoutRow(
+    id: id ?? this.id,
+    programId: programId ?? this.programId,
+    week: week ?? this.week,
+    dayIndex: dayIndex ?? this.dayIndex,
+    date: date ?? this.date,
+  );
+  PlannedWorkoutRow copyWithCompanion(PlannedWorkoutsCompanion data) {
+    return PlannedWorkoutRow(
+      id: data.id.present ? data.id.value : this.id,
+      programId: data.programId.present ? data.programId.value : this.programId,
+      week: data.week.present ? data.week.value : this.week,
+      dayIndex: data.dayIndex.present ? data.dayIndex.value : this.dayIndex,
+      date: data.date.present ? data.date.value : this.date,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlannedWorkoutRow(')
+          ..write('id: $id, ')
+          ..write('programId: $programId, ')
+          ..write('week: $week, ')
+          ..write('dayIndex: $dayIndex, ')
+          ..write('date: $date')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, programId, week, dayIndex, date);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PlannedWorkoutRow &&
+          other.id == this.id &&
+          other.programId == this.programId &&
+          other.week == this.week &&
+          other.dayIndex == this.dayIndex &&
+          other.date == this.date);
+}
+
+class PlannedWorkoutsCompanion extends UpdateCompanion<PlannedWorkoutRow> {
+  final Value<int> id;
+  final Value<String> programId;
+  final Value<int> week;
+  final Value<int> dayIndex;
+  final Value<DateTime> date;
+  const PlannedWorkoutsCompanion({
+    this.id = const Value.absent(),
+    this.programId = const Value.absent(),
+    this.week = const Value.absent(),
+    this.dayIndex = const Value.absent(),
+    this.date = const Value.absent(),
+  });
+  PlannedWorkoutsCompanion.insert({
+    this.id = const Value.absent(),
+    required String programId,
+    required int week,
+    required int dayIndex,
+    required DateTime date,
+  }) : programId = Value(programId),
+       week = Value(week),
+       dayIndex = Value(dayIndex),
+       date = Value(date);
+  static Insertable<PlannedWorkoutRow> custom({
+    Expression<int>? id,
+    Expression<String>? programId,
+    Expression<int>? week,
+    Expression<int>? dayIndex,
+    Expression<DateTime>? date,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (programId != null) 'program_id': programId,
+      if (week != null) 'week': week,
+      if (dayIndex != null) 'day_index': dayIndex,
+      if (date != null) 'date': date,
+    });
+  }
+
+  PlannedWorkoutsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? programId,
+    Value<int>? week,
+    Value<int>? dayIndex,
+    Value<DateTime>? date,
+  }) {
+    return PlannedWorkoutsCompanion(
+      id: id ?? this.id,
+      programId: programId ?? this.programId,
+      week: week ?? this.week,
+      dayIndex: dayIndex ?? this.dayIndex,
+      date: date ?? this.date,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (programId.present) {
+      map['program_id'] = Variable<String>(programId.value);
+    }
+    if (week.present) {
+      map['week'] = Variable<int>(week.value);
+    }
+    if (dayIndex.present) {
+      map['day_index'] = Variable<int>(dayIndex.value);
+    }
+    if (date.present) {
+      map['date'] = Variable<DateTime>(date.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlannedWorkoutsCompanion(')
+          ..write('id: $id, ')
+          ..write('programId: $programId, ')
+          ..write('week: $week, ')
+          ..write('dayIndex: $dayIndex, ')
+          ..write('date: $date')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -2818,6 +3161,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final $MaxTestsTable maxTests = $MaxTestsTable(this);
   late final $SettingsTable settings = $SettingsTable(this);
+  late final $PlannedWorkoutsTable plannedWorkouts = $PlannedWorkoutsTable(
+    this,
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2830,6 +3176,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     exerciseComments,
     maxTests,
     settings,
+    plannedWorkouts,
   ];
 }
 
@@ -4337,6 +4684,206 @@ typedef $$SettingsTableProcessedTableManager =
       SettingRow,
       PrefetchHooks Function()
     >;
+typedef $$PlannedWorkoutsTableCreateCompanionBuilder =
+    PlannedWorkoutsCompanion Function({
+      Value<int> id,
+      required String programId,
+      required int week,
+      required int dayIndex,
+      required DateTime date,
+    });
+typedef $$PlannedWorkoutsTableUpdateCompanionBuilder =
+    PlannedWorkoutsCompanion Function({
+      Value<int> id,
+      Value<String> programId,
+      Value<int> week,
+      Value<int> dayIndex,
+      Value<DateTime> date,
+    });
+
+class $$PlannedWorkoutsTableFilterComposer
+    extends Composer<_$AppDatabase, $PlannedWorkoutsTable> {
+  $$PlannedWorkoutsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get programId => $composableBuilder(
+    column: $table.programId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get week => $composableBuilder(
+    column: $table.week,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get dayIndex => $composableBuilder(
+    column: $table.dayIndex,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PlannedWorkoutsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PlannedWorkoutsTable> {
+  $$PlannedWorkoutsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get programId => $composableBuilder(
+    column: $table.programId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get week => $composableBuilder(
+    column: $table.week,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get dayIndex => $composableBuilder(
+    column: $table.dayIndex,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PlannedWorkoutsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PlannedWorkoutsTable> {
+  $$PlannedWorkoutsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get programId =>
+      $composableBuilder(column: $table.programId, builder: (column) => column);
+
+  GeneratedColumn<int> get week =>
+      $composableBuilder(column: $table.week, builder: (column) => column);
+
+  GeneratedColumn<int> get dayIndex =>
+      $composableBuilder(column: $table.dayIndex, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get date =>
+      $composableBuilder(column: $table.date, builder: (column) => column);
+}
+
+class $$PlannedWorkoutsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PlannedWorkoutsTable,
+          PlannedWorkoutRow,
+          $$PlannedWorkoutsTableFilterComposer,
+          $$PlannedWorkoutsTableOrderingComposer,
+          $$PlannedWorkoutsTableAnnotationComposer,
+          $$PlannedWorkoutsTableCreateCompanionBuilder,
+          $$PlannedWorkoutsTableUpdateCompanionBuilder,
+          (
+            PlannedWorkoutRow,
+            BaseReferences<
+              _$AppDatabase,
+              $PlannedWorkoutsTable,
+              PlannedWorkoutRow
+            >,
+          ),
+          PlannedWorkoutRow,
+          PrefetchHooks Function()
+        > {
+  $$PlannedWorkoutsTableTableManager(
+    _$AppDatabase db,
+    $PlannedWorkoutsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PlannedWorkoutsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PlannedWorkoutsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PlannedWorkoutsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> programId = const Value.absent(),
+                Value<int> week = const Value.absent(),
+                Value<int> dayIndex = const Value.absent(),
+                Value<DateTime> date = const Value.absent(),
+              }) => PlannedWorkoutsCompanion(
+                id: id,
+                programId: programId,
+                week: week,
+                dayIndex: dayIndex,
+                date: date,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String programId,
+                required int week,
+                required int dayIndex,
+                required DateTime date,
+              }) => PlannedWorkoutsCompanion.insert(
+                id: id,
+                programId: programId,
+                week: week,
+                dayIndex: dayIndex,
+                date: date,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PlannedWorkoutsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PlannedWorkoutsTable,
+      PlannedWorkoutRow,
+      $$PlannedWorkoutsTableFilterComposer,
+      $$PlannedWorkoutsTableOrderingComposer,
+      $$PlannedWorkoutsTableAnnotationComposer,
+      $$PlannedWorkoutsTableCreateCompanionBuilder,
+      $$PlannedWorkoutsTableUpdateCompanionBuilder,
+      (
+        PlannedWorkoutRow,
+        BaseReferences<_$AppDatabase, $PlannedWorkoutsTable, PlannedWorkoutRow>,
+      ),
+      PlannedWorkoutRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -4355,4 +4902,6 @@ class $AppDatabaseManager {
       $$MaxTestsTableTableManager(_db, _db.maxTests);
   $$SettingsTableTableManager get settings =>
       $$SettingsTableTableManager(_db, _db.settings);
+  $$PlannedWorkoutsTableTableManager get plannedWorkouts =>
+      $$PlannedWorkoutsTableTableManager(_db, _db.plannedWorkouts);
 }

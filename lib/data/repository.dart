@@ -340,4 +340,57 @@ class GymRepository {
   Future<void> setSetting(String key, String value) => db
       .into(db.settings)
       .insertOnConflictUpdate(SettingsCompanion.insert(key: key, value: value));
+
+  // ---- запланированные тренировки ----
+
+  Future<int> addPlan({
+    required String programId,
+    required int week,
+    required int dayIndex,
+    required DateTime date,
+  }) =>
+      db.into(db.plannedWorkouts).insert(PlannedWorkoutsCompanion.insert(
+            programId: programId,
+            week: week,
+            dayIndex: dayIndex,
+            date: date,
+          ));
+
+  Future<List<PlannedWorkoutRow>> allPlans() =>
+      (db.select(db.plannedWorkouts)
+            ..orderBy([(t) => OrderingTerm.asc(t.date)]))
+          .get();
+
+  Future<List<PlannedWorkoutRow>> plansForDay(DateTime day) async {
+    final start = DateTime(day.year, day.month, day.day);
+    final end = start.add(const Duration(days: 1));
+    return (db.select(db.plannedWorkouts)
+          ..where((t) =>
+              t.date.isBiggerOrEqualValue(start) &
+              t.date.isSmallerThanValue(end))
+          ..orderBy([(t) => OrderingTerm.asc(t.date)]))
+        .get();
+  }
+
+  Future<void> deletePlan(int id) =>
+      (db.delete(db.plannedWorkouts)..where((t) => t.id.equals(id))).go();
+
+  /// Снимает планы, совпавшие с выполненной тренировкой (день календарный).
+  Future<List<int>> deletePlansFor(
+      String programId, int week, int dayIndex, DateTime day) async {
+    final start = DateTime(day.year, day.month, day.day);
+    final end = start.add(const Duration(days: 1));
+    final rows = await (db.select(db.plannedWorkouts)
+          ..where((t) =>
+              t.programId.equals(programId) &
+              t.week.equals(week) &
+              t.dayIndex.equals(dayIndex) &
+              t.date.isBiggerOrEqualValue(start) &
+              t.date.isSmallerThanValue(end)))
+        .get();
+    for (final row in rows) {
+      await deletePlan(row.id);
+    }
+    return [for (final row in rows) row.id];
+  }
 }

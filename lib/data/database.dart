@@ -92,6 +92,16 @@ class Settings extends Table {
   Set<Column> get primaryKey => {key};
 }
 
+/// Запланированные тренировки: напоминание в назначенные дату и время.
+@DataClassName('PlannedWorkoutRow')
+class PlannedWorkouts extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get programId => text()();
+  IntColumn get week => integer()();
+  IntColumn get dayIndex => integer()();
+  DateTimeColumn get date => dateTime()();
+}
+
 @DriftDatabase(tables: [
   Programs,
   ProgramVersions,
@@ -100,6 +110,7 @@ class Settings extends Table {
   ExerciseComments,
   MaxTests,
   Settings,
+  PlannedWorkouts,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase()
@@ -118,7 +129,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -135,6 +146,9 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(programs, programs.startedAt);
             await m.addColumn(programs, programs.completedAt);
             await m.addColumn(programs, programs.archivedAt);
+          }
+          if (from < 4) {
+            await m.createTable(plannedWorkouts);
           }
         },
       );

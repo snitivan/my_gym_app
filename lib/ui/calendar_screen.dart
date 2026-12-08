@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/program.dart';
 import '../data/database.dart';
+import '../data/rest_notification.dart';
 import 'providers.dart';
 import 'workout_screen.dart';
 
@@ -29,6 +30,7 @@ class CalendarScreen extends ConsumerStatefulWidget {
 class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   Map<DateTime, List<WorkoutRow>> _byDay = {};
+  Map<DateTime, List<PlannedWorkoutRow>> _plansByDay = {};
   Map<String, Program> _programs = {};
   bool _loading = true;
 
@@ -42,13 +44,19 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final repo = ref.read(repositoryProvider);
     final workouts = await repo.workouts();
     final programs = await repo.programs(includeArchived: true);
+    final plans = await repo.allPlans();
     final byDay = <DateTime, List<WorkoutRow>>{};
     for (final w in workouts) {
       byDay.putIfAbsent(_dayKey(w.date), () => []).add(w);
     }
+    final plansByDay = <DateTime, List<PlannedWorkoutRow>>{};
+    for (final p in plans) {
+      plansByDay.putIfAbsent(_dayKey(p.date), () => []).add(p);
+    }
     if (!mounted) return;
     setState(() {
       _byDay = byDay;
+      _plansByDay = plansByDay;
       _programs = {for (final p in programs) p.id: p};
       _loading = false;
     });
@@ -56,6 +64,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
   Future<void> _openDay(DateTime day) async {
     final workouts = _byDay[day] ?? [];
+    final plans = _plansByDay[day] ?? [];
     if (!mounted) return;
     await showDialog<void>(
       context: context,
@@ -67,14 +76,56 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (workouts.isEmpty)
-                const Text('Тренировок в этот день нет.'),
+              if (workouts.isEmpty && plans.isEmpty)
+                const Text('Тренировок и планов в этот день нет.'),
               for (final w in workouts)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
                   child: Text(
                     '${_programs[w.programId]?.name ?? w.programId}'
                     ' • неделя ${w.week} • день ${w.dayIndex + 1}',
+                  ),
+                ),
+              for (final p in plans)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            final program = _programs[p.programId];
+                            if (program == null) return;
+                            Navigator.of(context).push(MaterialPageRoute(
+                              builder: (_) => WorkoutScreen(
+                                program: program,
+                                initialWeek: p.week,
+                                initialDayIndex: p.dayIndex,
+                                date: p.date,
+                              ),
+                            ));
+                          },
+                          child: Text(
+                            'План ${p.date.hour.toString().padLeft(2, '0')}:'
+                            '${p.date.minute.toString().padLeft(2, '0')}'
+                            ' • ${_programs[p.programId]?.name ?? p.programId}'
+                            ' • неделя ${p.week} • день ${p.dayIndex + 1}',
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Удалить план',
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                        onPressed: () async {
+                          Navigator.pop(ctx);
+                          await ref.read(repositoryProvider).deletePlan(p.id);
+                          await cancelPlanNotification(p.id);
+                          await _load();
+                          if (mounted) _openDay(day);
+                        },
+                      ),
+                    ],
                   ),
                 ),
             ],
@@ -85,6 +136,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Закрыть'),
           ),
+          FilledButton.tonal(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _planWorkout(day);
+            },
+            child: const Text('Запланировать'),
+          ),
           FilledButton(
             onPressed: () {
               Navigator.pop(ctx);
@@ -94,6 +152,106 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Future<void> _planWorkout(DateTime day) async {
+    final programs = await ref.read(repositoryProvider).programs();
+    if (!mounted || programs.isEmpty) return;
+    var programId = programs.first.id;
+    var week = 1;
+    var dayIndex = 0;
+    var time = const TimeOfDay(hour: 18, minute: 0);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final program = programs.firstWhere((p) => p.id == programId);
+          return AlertDialog(
+            title: Text('План на ${_fmtDate(day)}'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButton<String>(
+                  value: programId,
+                  isExpanded: true,
+                  items: [
+                    for (final p in programs)
+                      DropdownMenuItem(value: p.id, child: Text(p.name)),
+                  ],
+                  onChanged: (v) => setDialogState(() {
+                    programId = v ?? programId;
+                    week = 1;
+                    dayIndex = 0;
+                  }),
+                ),
+                DropdownButton<int>(
+                  value: week.clamp(1, program.weeks),
+                  isExpanded: true,
+                  items: [
+                    for (var w = 1; w <= program.weeks; w++)
+                      DropdownMenuItem(value: w, child: Text('Неделя $w')),
+                  ],
+                  onChanged: (v) => setDialogState(() => week = v ?? week),
+                ),
+                DropdownButton<int>(
+                  value: dayIndex.clamp(0, program.days.length - 1),
+                  isExpanded: true,
+                  items: [
+                    for (var d = 0; d < program.days.length; d++)
+                      DropdownMenuItem(
+                          value: d, child: Text(program.days[d].name)),
+                  ],
+                  onChanged: (v) =>
+                      setDialogState(() => dayIndex = v ?? dayIndex),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('Время: ${time.format(ctx)}'),
+                  trailing: const Icon(Icons.access_time),
+                  onTap: () async {
+                    final picked = await showTimePicker(
+                        context: ctx, initialTime: time);
+                    if (picked != null) {
+                      setDialogState(() => time = picked);
+                    }
+                  },
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Отмена'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Сохранить план'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final when =
+        DateTime(day.year, day.month, day.day, time.hour, time.minute);
+    final repo = ref.read(repositoryProvider);
+    final id = await repo.addPlan(
+        programId: programId, week: week, dayIndex: dayIndex, date: when);
+    final program = programs.firstWhere((p) => p.id == programId);
+    await schedulePlanNotification(
+      id,
+      when,
+      'Тренировка запланирована',
+      '${program.name} • неделя $week • ${program.days[dayIndex].name}',
+    );
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+          content: Text(
+              'Напоминание: ${_fmtDate(when)} в ${time.format(context)}')),
     );
   }
 
@@ -264,6 +422,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                       shape: BoxShape.circle,
                                     ),
                                   ),
+                                if ((_plansByDay[day] ?? []).isNotEmpty)
+                                  Icon(
+                                    Icons.notifications_active,
+                                    size: 12,
+                                    color:
+                                        Theme.of(context).colorScheme.tertiary,
+                                  ),
                               ],
                             ),
                           ),
@@ -273,8 +438,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Тап по дню — тренировки этого дня и добавление новой '
-                  '(можно задним числом). Точка — день с тренировкой.',
+                  'Тап по дню — тренировки и планы этого дня. «Запланировать» '
+                  '— напоминание в выбранные дату и время; колокольчик — день '
+                  'с планом. Точка — день с тренировкой.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
