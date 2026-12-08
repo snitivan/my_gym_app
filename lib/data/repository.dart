@@ -388,6 +388,17 @@ class GymRepository {
   Future<void> deletePlan(int id) =>
       (db.delete(db.plannedWorkouts)..where((t) => t.id.equals(id))).go();
 
+  /// Удаляет все планы программы (для перегенерации календаря).
+  Future<List<int>> deletePlansForProgram(String programId) async {
+    final rows = await (db.select(db.plannedWorkouts)
+          ..where((t) => t.programId.equals(programId)))
+        .get();
+    for (final row in rows) {
+      await deletePlan(row.id);
+    }
+    return [for (final row in rows) row.id];
+  }
+
   /// Снимает планы, совпавшие с выполненной тренировкой (день календарный).
   Future<List<int>> deletePlansFor(
       String programId, int week, int dayIndex, DateTime day) async {

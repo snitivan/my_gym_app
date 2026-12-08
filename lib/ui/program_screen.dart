@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/matrix.dart';
 import '../core/program.dart';
 import '../core/serialization.dart';
+import '../data/calendar_fill.dart';
 import '../data/excel_export.dart';
 import '../data/file_save.dart';
 import '../data/repository.dart';
@@ -161,6 +162,134 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
       }
       return _copySlot(slot, overrides: overrides);
     }));
+  }
+
+  Future<void> _fillCalendarDialog() async {
+    const wdNames = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+    var startDate = DateTime.now();
+    var hour = 18;
+    var minute = 0;
+    var replace = true;
+    final weekdays = [
+      for (var i = 0; i < _program.days.length; i++)
+        _program.days[i].weekday ??
+            weekdayFromName(_program.days[i].name) ??
+            ((DateTime.now().weekday + i - 1) % 7 + 1),
+    ];
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Заполнить календарь по датам'),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                        'Дата старта: ${startDate.day.toString().padLeft(2, '0')}.'
+                        '${startDate.month.toString().padLeft(2, '0')}.'
+                        '${startDate.year}'),
+                    trailing: const Icon(Icons.event),
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: ctx,
+                        initialDate: startDate,
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime(2100),
+                      );
+                      if (picked != null) {
+                        setDialogState(() => startDate = picked);
+                      }
+                    },
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                        'Время: ${hour.toString().padLeft(2, '0')}:'
+                        '${minute.toString().padLeft(2, '0')}'),
+                    trailing: const Icon(Icons.access_time),
+                    onTap: () async {
+                      final picked = await showTimePicker(
+                        context: ctx,
+                        initialTime: TimeOfDay(hour: hour, minute: minute),
+                      );
+                      if (picked != null) {
+                        setDialogState(() {
+                          hour = picked.hour;
+                          minute = picked.minute;
+                        });
+                      }
+                    },
+                  ),
+                  for (var i = 0; i < _program.days.length; i++)
+                    Row(
+                      children: [
+                        Expanded(child: Text(_program.days[i].name)),
+                        DropdownButton<int>(
+                          value: weekdays[i],
+                          items: [
+                            for (var wd = 1; wd <= 7; wd++)
+                              DropdownMenuItem(
+                                  value: wd, child: Text(wdNames[wd - 1])),
+                          ],
+                          onChanged: (v) => setDialogState(
+                              () => weekdays[i] = v ?? weekdays[i]),
+                        ),
+                      ],
+                    ),
+                  CheckboxListTile(
+                    value: replace,
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Заменить существующие планы программы'),
+                    onChanged: (v) =>
+                        setDialogState(() => replace = v ?? true),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Заполнить'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final program = Program(
+      id: _program.id,
+      name: _program.name,
+      weeks: _program.weeks,
+      restDaysAfter: _program.restDaysAfter,
+      description: _program.description,
+      days: [
+        for (var i = 0; i < _program.days.length; i++)
+          ProgramDay(
+            name: _program.days[i].name,
+            weekday: weekdays[i],
+            slots: _program.days[i].slots,
+          ),
+      ],
+    );
+    final repo = ref.read(repositoryProvider);
+    await repo.saveProgram(program, versionLabel: 'дни недели для календаря');
+    final count = await fillCalendar(repo, program, startDate, hour, minute,
+        replaceExisting: replace);
+    if (!mounted) return;
+    setState(() => _program = program);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('В календарь добавлено тренировок: $count')),
+    );
   }
 
   Future<void> _exportExcel() async {
@@ -438,6 +567,11 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
       appBar: AppBar(
         title: Text(_program.name),
         actions: [
+          IconButton(
+            onPressed: _fillCalendarDialog,
+            icon: const Icon(Icons.event_available),
+            tooltip: 'Заполнить календарь по датам',
+          ),
           IconButton(
             onPressed: _exportExcel,
             icon: const Icon(Icons.download),

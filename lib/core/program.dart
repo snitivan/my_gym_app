@@ -96,10 +96,46 @@ class ExerciseSlot {
 }
 
 class ProgramDay {
-  const ProgramDay({required this.name, required this.slots});
+  const ProgramDay({required this.name, required this.slots, this.weekday});
 
   final String name;
   final List<ExerciseSlot> slots;
+
+  /// День недели (1=Пн..7=Вс) для раскладки цикла по календарю.
+  final int? weekday;
+}
+
+/// День недели из имени дня («Понедельник», «Пн», …).
+int? weekdayFromName(String name) {
+  const map = {
+    'понедельник': 1, 'пн': 1,
+    'вторник': 2, 'вт': 2,
+    'среда': 3, 'ср': 3,
+    'четверг': 4, 'чт': 4,
+    'пятница': 5, 'пт': 5,
+    'суббота': 6, 'сб': 6,
+    'воскресенье': 7, 'вс': 7,
+  };
+  return map[name.trim().toLowerCase()];
+}
+
+/// Даты цикла по дням: неделя anchored на понедельник недели startDate;
+/// включаются только даты не раньше startDate.
+List<(int week, int dayIndex, DateTime date)> scheduleDates(
+    Program program, DateTime startDate) {
+  final start = DateTime(startDate.year, startDate.month, startDate.day);
+  final monday = start.subtract(Duration(days: start.weekday - 1));
+  final result = <(int week, int dayIndex, DateTime date)>[];
+  for (var w = 1; w <= program.weeks; w++) {
+    for (var d = 0; d < program.days.length; d++) {
+      final wd = program.days[d].weekday ??
+          weekdayFromName(program.days[d].name) ??
+          ((start.weekday + d - 1) % 7 + 1);
+      final date = monday.add(Duration(days: wd - 1 + (w - 1) * 7));
+      if (!date.isBefore(start)) result.add((w, d, date));
+    }
+  }
+  return result;
 }
 
 class Program {
