@@ -340,9 +340,12 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
       await cancelPlanNotification(planId);
     }
     // выполнение раньше срока: будущий план этого дня снимается, а остальные
-    // планы программы сдвигаются на столько же дней раньше
+    // планы сдвигаются согласно настройке earlyShiftMode
     var shiftedDays = 0;
+    var shiftedOne = false;
+    var shiftMode = 'all';
     if (solo == null) {
+      shiftMode = await repo.setting('earlyShiftMode') ?? 'all';
       final sameSlot = await repo.plansForProgramWeekDay(
           program.id, _week, _dayIndex);
       for (final p in sameSlot) {
@@ -354,8 +357,25 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
         await repo.deletePlan(p.id);
         await cancelPlanNotification(p.id);
         final later = await repo.plansAfter(program.id, p.date);
-        for (final o in later) {
-          final when = o.date.subtract(Duration(days: delta));
+        final List<PlannedWorkoutRow> toShift;
+        int shiftDays;
+        switch (shiftMode) {
+          case 'none':
+            toShift = const [];
+            shiftDays = 0;
+          case 'weeks':
+            shiftDays = (delta ~/ 7) * 7;
+            toShift = shiftDays > 0 ? later : const [];
+          case 'one':
+            shiftDays = delta;
+            toShift = later.isEmpty ? const [] : [later.first];
+            shiftedOne = true;
+          default:
+            shiftDays = delta;
+            toShift = later;
+        }
+        for (final o in toShift) {
+          final when = o.date.subtract(Duration(days: shiftDays));
           await repo.updatePlan(o.id, date: when);
           await cancelPlanNotification(o.id);
           await schedulePlanNotification(
@@ -366,7 +386,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
             '${program.days[o.dayIndex].name}',
           );
         }
-        shiftedDays = delta;
+        shiftedDays = shiftDays;
       }
     }
     final cycleDone = solo == null &&
@@ -420,7 +440,12 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
               ),
           };
     if (shiftedDays > 0) {
-      message = '$message Расписание сдвинуто на $shiftedDays дн. раньше.';
+      final suffix = shiftedOne
+          ? 'Следующая тренировка сдвинута на $shiftedDays дн. раньше.'
+          : shiftMode == 'weeks'
+              ? 'Расписание сдвинуто на ${shiftedDays ~/ 7} нед. раньше.'
+              : 'Расписание сдвинуто на $shiftedDays дн. раньше.';
+      message = '$message $suffix';
     }
     if (solo == null) {
       // Неделя программы растёт только после последнего дня недели.

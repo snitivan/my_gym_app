@@ -30,56 +30,112 @@ Program _program() => Program(
       ],
     );
 
-void main() {
-  testWidgets('выполнение раньше срока сдвигает остальное расписание',
-      (tester) async {
-    tester.view.physicalSize = const Size(800, 2200);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final db = AppDatabase.forTesting(NativeDatabase.memory());
-    addTearDown(db.close);
-    final repo = GymRepository(db);
-    await repo.saveProgram(_program());
-    final now = DateTime.now();
-    DateTime at(int days) =>
-        DateTime(now.year, now.month, now.day + days, 18, 0);
-    await repo.addPlan(
-        programId: 'shift-test', week: 1, dayIndex: 0, date: at(2));
-    await repo.addPlan(
-        programId: 'shift-test', week: 1, dayIndex: 1, date: at(4));
-    await repo.addPlan(
-        programId: 'shift-test', week: 2, dayIndex: 0, date: at(9));
+late DateTime _now;
+DateTime _at(int days) =>
+    DateTime(_now.year, _now.month, _now.day + days, 18, 0);
 
-    await tester.pumpWidget(ProviderScope(
-      overrides: [databaseProvider.overrideWithValue(db)],
-      child: MaterialApp(
-        home: WorkoutScreen(program: _program(), initialWeek: 1),
-      ),
-    ));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
+Future<GymRepository> _setup(
+    WidgetTester tester, String mode, List<int> planDays) async {
+  tester.view.physicalSize = const Size(800, 2200);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final db = AppDatabase.forTesting(NativeDatabase.memory());
+  addTearDown(db.close);
+  final repo = GymRepository(db);
+  await repo.saveProgram(_program());
+  await repo.setSetting('earlyShiftMode', mode);
+  _now = DateTime.now();
+  await repo.addPlan(
+      programId: 'shift-test', week: 1, dayIndex: 0, date: _at(planDays[0]));
+  await repo.addPlan(
+      programId: 'shift-test', week: 1, dayIndex: 1, date: _at(planDays[1]));
+  await repo.addPlan(
+      programId: 'shift-test', week: 2, dayIndex: 0, date: _at(planDays[2]));
+  await tester.pumpWidget(ProviderScope(
+    overrides: [databaseProvider.overrideWithValue(db)],
+    child: MaterialApp(
+      home: WorkoutScreen(program: _program(), initialWeek: 1),
+    ),
+  ));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 50));
+  return repo;
+}
 
-    for (var n = 1; n <= 3; n++) {
-      final finder = find.textContaining('Рабочий $n • 75 кг');
-      await tester.ensureVisible(finder);
-      await tester.tap(finder);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.text('Сохранить'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-    }
-    await tester.tap(find.text('Завершить тренировку'));
+Future<void> _finish(WidgetTester tester) async {
+  for (var n = 1; n <= 3; n++) {
+    final finder = find.textContaining('Рабочий $n • 75 кг');
+    await tester.ensureVisible(finder);
+    await tester.tap(finder);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Сохранить'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+  await tester.tap(find.text('Завершить тренировку'));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
+void main() {
+  testWidgets('режим all: все планы сдвигаются на дельту', (tester) async {
+    final repo = await _setup(tester, 'all', [2, 4, 9]);
+    await _finish(tester);
     expect(find.textContaining('Расписание сдвинуто на 2 дн. раньше'),
         findsOneWidget);
-
     final plans = await repo.allPlans();
     expect(plans.length, 2);
-    expect(plans[0].date, at(2)); // пятница была +4, стала +2
-    expect(plans[1].date, at(7)); // понедельник был +9, стал +7
+    expect(plans[0].date, _at(2));
+    expect(plans[1].date, _at(7));
+    await tester.pump(const Duration(seconds: 301));
+  });
+
+  testWidgets('режим none: остальные планы не двигаются', (tester) async {
+    final repo = await _setup(tester, 'none', [2, 4, 9]);
+    await _finish(tester);
+    expect(find.textContaining('сдвинут'), findsNothing);
+    final plans = await repo.allPlans();
+    expect(plans.length, 2);
+    expect(plans[0].date, _at(4));
+    expect(plans[1].date, _at(9));
+    await tester.pump(const Duration(seconds: 301));
+  });
+
+  testWidgets('режим one: сдвигается только следующая тренировка',
+      (tester) async {
+    final repo = await _setup(tester, 'one', [2, 4, 9]);
+    await _finish(tester);
+    expect(find.textContaining('Следующая тренировка сдвинута на 2 дн.'),
+        findsOneWidget);
+    final plans = await repo.allPlans();
+    expect(plans.length, 2);
+    expect(plans[0].date, _at(2));
+    expect(plans[1].date, _at(9));
+    await tester.pump(const Duration(seconds: 301));
+  });
+
+  testWidgets('режим weeks: сдвиг только на целые недели', (tester) async {
+    final repo = await _setup(tester, 'weeks', [9, 11, 16]);
+    await _finish(tester);
+    expect(find.textContaining('Расписание сдвинуто на 1 нед. раньше'),
+        findsOneWidget);
+    final plans = await repo.allPlans();
+    expect(plans.length, 2);
+    expect(plans[0].date, _at(4));
+    expect(plans[1].date, _at(9));
+    await tester.pump(const Duration(seconds: 301));
+  });
+
+  testWidgets('режим weeks: дельта меньше недели не двигает планы',
+      (tester) async {
+    final repo = await _setup(tester, 'weeks', [2, 4, 9]);
+    await _finish(tester);
+    final plans = await repo.allPlans();
+    expect(plans.length, 2);
+    expect(plans[0].date, _at(4));
+    expect(plans[1].date, _at(9));
     await tester.pump(const Duration(seconds: 301));
   });
 

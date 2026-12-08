@@ -23,6 +23,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final List<TextEditingController> _dialogControllers = [];
   final _restWarmupController = TextEditingController();
   final _restWorkController = TextEditingController();
+  String _shiftMode = 'all';
 
   @override
   void initState() {
@@ -34,6 +35,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final repo = ref.read(repositoryProvider);
     _restWarmupController.text = await repo.setting('restWarmup') ?? '180';
     _restWorkController.text = await repo.setting('restWork') ?? '300';
+    _shiftMode = await repo.setting('earlyShiftMode') ?? 'all';
     if (mounted) setState(() {});
   }
 
@@ -212,6 +214,48 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Раннее выполнение тренировки',
+                      style: Theme.of(context).textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  DropdownButton<String>(
+                    value: _shiftMode,
+                    isExpanded: true,
+                    items: const [
+                      DropdownMenuItem(
+                          value: 'all',
+                          child: Text('Сдвигать все планы на дельту')),
+                      DropdownMenuItem(
+                          value: 'weeks',
+                          child: Text('Сдвигать только на целые недели')),
+                      DropdownMenuItem(
+                          value: 'one',
+                          child: Text('Сдвигать только следующую тренировку')),
+                      DropdownMenuItem(
+                          value: 'none', child: Text('Не двигать остальные планы')),
+                    ],
+                    onChanged: (v) async {
+                      if (v == null) return;
+                      setState(() => _shiftMode = v);
+                      await ref
+                          .read(repositoryProvider)
+                          .setSetting('earlyShiftMode', v);
+                    },
+                  ),
+                  Text(
+                    'Что делать с остальными планами программы, если '
+                    'тренировка выполнена раньше срока.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(12),

@@ -14,6 +14,10 @@ import 'package:my_gym_app/ui/providers.dart';
 
 void main() {
   testWidgets('восстановление из JSON-текста заменяет данные', (tester) async {
+    tester.view.physicalSize = const Size(800, 2200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);
     final repo = GymRepository(db);
@@ -65,6 +69,10 @@ void main() {
   });
 
   testWidgets('LAN-ссылка: диалог открывается и принимает URL', (tester) async {
+    tester.view.physicalSize = const Size(800, 2200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);
     await tester.pumpWidget(ProviderScope(
