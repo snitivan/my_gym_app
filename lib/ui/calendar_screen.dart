@@ -558,6 +558,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     ]
       ..removeWhere((p) => p.date.isBefore(now))
       ..sort((a, b) => a.date.compareTo(b.date));
+    final missedPlans = [
+      for (final list in _plansByDay.values) ...list,
+    ]
+      ..removeWhere((p) => !_isMissed(p))
+      ..sort((a, b) => a.date.compareTo(b.date));
     return Scaffold(
       appBar: AppBar(
         title: Text('${_monthNames[_month.month - 1]} ${_month.year}'),
@@ -692,6 +697,32 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                         ));
                       },
                       trailing: _planMenu(p),
+                    ),
+                  ),
+                const SizedBox(height: 16),
+                Text('Пропущенные',
+                    style: Theme.of(context).textTheme.titleSmall),
+                const SizedBox(height: 8),
+                if (missedPlans.isEmpty)
+                  const Text('Пропущенных планов нет.'),
+                for (final p in missedPlans)
+                  Card(
+                    child: ListTile(
+                      title: Text('${fmtDate(p.date)} ${fmtTime(p.date)}'),
+                      subtitle: Text(
+                        '${_programs[p.programId]?.name ?? p.programId}'
+                        ' • неделя ${p.week} • ${_planDayName(p)}',
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TextButton(
+                            onPressed: () => _movePlanTomorrow(p),
+                            child: const Text('На завтра'),
+                          ),
+                          _planMenu(p),
+                        ],
+                      ),
                     ),
                   ),
               ],

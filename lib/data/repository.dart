@@ -316,6 +316,7 @@ class GymRepository {
           weight: row.readTable(db.setLogs).weight!,
           reps: row.readTable(db.setLogs).reps!,
           date: row.readTable(db.workouts).date,
+          programId: row.readTable(db.workouts).programId,
         ),
     ];
   }

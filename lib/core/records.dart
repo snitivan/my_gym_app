@@ -1,11 +1,19 @@
 import 'dart:math' as math;
 
 class SetLog {
-  const SetLog({required this.weight, required this.reps, required this.date});
+  const SetLog({
+    required this.weight,
+    required this.reps,
+    required this.date,
+    this.programId,
+  });
 
   final double weight;
   final int reps;
   final DateTime date;
+
+  /// Программа-источник записи (в т.ч. уникальные тренировки).
+  final String? programId;
 }
 
 /// Расчётный 1RM по Эпли: w × (1 + r/30); для 1 повторения — сам вес.

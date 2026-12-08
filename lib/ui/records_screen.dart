@@ -25,6 +25,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
   String? _exerciseId;
   List<SetLog> _logs = [];
   Map<String, List<SetLog>> _all = {};
+  Map<String, String> _sources = {};
   bool _loading = true;
 
   @override
@@ -40,10 +41,12 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
     for (final id in ids) {
       all[id] = await repo.setsForExercise(id);
     }
+    final programs = await repo.programs(includeArchived: true);
     if (!mounted) return;
     setState(() {
       _exerciseIds = ids;
       _all = all;
+      _sources = {for (final p in programs) p.id: p.name};
       _exerciseId = ids.isEmpty ? null : ids.first;
     });
     if (_exerciseId != null) await _load(_exerciseId!);
@@ -100,13 +103,18 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
     final logs = _all[id] ?? const <SetLog>[];
     final heaviest = heaviestSet(logs);
     final best = bestEstimated1Rm(logs);
+    String source(SetLog? log) => log?.programId == null
+        ? ''
+        : '\nИсточник: ${_sources[log!.programId] ?? log.programId}';
     return Card(
       child: ListTile(
         dense: true,
         title: Text(_exerciseName(id)),
         subtitle: Text(
-          'Макс вес: ${heaviest == null ? '—' : '${_fmt(heaviest.weight)} кг × ${heaviest.reps} • ${_fmtDate(heaviest.date)}'}\n'
-          'Лучший 1RM: ${best == null ? '—' : '${_fmt(epley1Rm(best.weight, best.reps))} кг • ${_fmtDate(best.date)}'}',
+          'Макс вес: ${heaviest == null ? '—' : '${_fmt(heaviest.weight)} кг × ${heaviest.reps} • ${_fmtDate(heaviest.date)}'}'
+          '${source(heaviest)}\n'
+          'Лучший 1RM: ${best == null ? '—' : '${_fmt(epley1Rm(best.weight, best.reps))} кг • ${_fmtDate(best.date)}'}'
+          '${source(best)}',
         ),
         onTap: () => _load(id),
       ),

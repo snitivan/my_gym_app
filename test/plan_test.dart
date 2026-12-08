@@ -67,8 +67,8 @@ void main() {
     expect(find.textContaining('План 18:00'), findsOneWidget);
     expect(find.textContaining('3×5 (75 кг)'), findsOneWidget);
 
-    // удаление плана через меню
-    await tester.tap(find.byType(PopupMenuButton<String>).first);
+    // удаление плана через меню (диалог дня поверх списков — последний popup)
+    await tester.tap(find.byType(PopupMenuButton<String>).last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Удалить план'));
