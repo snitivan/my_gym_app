@@ -3,11 +3,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/presets.dart';
 import '../core/program.dart';
+import '../data/rest_notification.dart';
 import 'anchor_setup_screen.dart';
 import 'archive_screen.dart';
 import 'program_editor_screen.dart';
 import 'program_screen.dart';
 import 'providers.dart';
+import 'unique_workout_screen.dart';
 
 class ProgramsScreen extends ConsumerWidget {
   const ProgramsScreen({super.key});
@@ -19,7 +21,8 @@ class ProgramsScreen extends ConsumerWidget {
       builder: (ctx) => AlertDialog(
         title: Text('Удалить «${program.name}»?'),
         content: const Text(
-            'Программа и её версии будут удалены. Журнал тренировок останется.'),
+            'Программа, её версии и планы в календаре (с напоминаниями) '
+            'будут удалены. Журнал тренировок останется.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -33,7 +36,11 @@ class ProgramsScreen extends ConsumerWidget {
       ),
     );
     if (confirmed != true) return;
-    await ref.read(repositoryProvider).deleteProgram(program.id);
+    final removedPlanIds =
+        await ref.read(repositoryProvider).deleteProgram(program.id);
+    for (final planId in removedPlanIds) {
+      await cancelPlanNotification(planId);
+    }
     ref.invalidate(programsProvider);
   }
 
@@ -76,6 +83,20 @@ class ProgramsScreen extends ConsumerWidget {
         data: (list) => ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.fitness_center),
+                title: const Text('Одна тренировка'),
+                subtitle: const Text(
+                    'Разовая тренировка со своими упражнениями и весами, '
+                    'без программы'),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) =>
+                      UniqueWorkoutScreen(date: DateTime.now()),
+                )),
+              ),
+            ),
+            const SizedBox(height: 16),
             if (list.isNotEmpty) ...[
               Text('Мои программы',
                   style: Theme.of(context).textTheme.titleMedium),

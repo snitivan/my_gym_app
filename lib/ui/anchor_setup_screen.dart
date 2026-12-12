@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/program.dart';
 import '../data/calendar_fill.dart';
+import 'program_editor_screen.dart';
 import 'program_screen.dart';
 import 'providers.dart';
 
@@ -13,6 +14,8 @@ String _fmtDate(DateTime d) =>
 
 /// Ввод задающих чисел (якорей) при создании программы из пресета.
 /// Сразу выбирается дата старта и дни недели — цикл раскладывается в календарь.
+/// Структуру (дни/упражнения) можно перенастроить в редакторе до создания —
+/// например, перераспределить упражнения на 2 дня вместо 3.
 class AnchorSetupScreen extends ConsumerStatefulWidget {
   const AnchorSetupScreen({super.key, required this.preset});
 
@@ -28,6 +31,7 @@ class _AnchorSetupScreenState extends ConsumerState<AnchorSetupScreen> {
   DateTime _startDate = DateTime.now();
   int _hour = 18;
   int _minute = 0;
+  late List<ProgramDay> _days;
   late List<int> _weekdays;
   late List<int> _dayHours;
   late List<int> _dayMinutes;
@@ -35,7 +39,7 @@ class _AnchorSetupScreenState extends ConsumerState<AnchorSetupScreen> {
   List<Exercise> get _matrixExercises {
     final seen = <String>{};
     return [
-      for (final day in widget.preset.days)
+      for (final day in _days)
         for (final slot in day.slots)
           if (slot.scheme.matrix &&
               slot.percentOf == null &&
@@ -48,21 +52,23 @@ class _AnchorSetupScreenState extends ConsumerState<AnchorSetupScreen> {
   void initState() {
     super.initState();
     _nameController.text = widget.preset.name;
-    for (final exercise in _matrixExercises) {
-      _anchorControllers[exercise.id] = TextEditingController();
-    }
+    _days = widget.preset.days;
     _weekdays = [
-      for (var i = 0; i < widget.preset.days.length; i++)
-        widget.preset.days[i].weekday ??
-            weekdayFromName(widget.preset.days[i].name) ??
+      for (var i = 0; i < _days.length; i++)
+        _days[i].weekday ??
+            weekdayFromName(_days[i].name) ??
             ((DateTime.now().weekday + i - 1) % 7 + 1),
     ];
-    _dayHours = [
-      for (final day in widget.preset.days) day.hour ?? 18,
-    ];
-    _dayMinutes = [
-      for (final day in widget.preset.days) day.minute ?? 0,
-    ];
+    _dayHours = [for (final day in _days) day.hour ?? 18];
+    _dayMinutes = [for (final day in _days) day.minute ?? 0];
+    _ensureAnchorControllers();
+  }
+
+  void _ensureAnchorControllers() {
+    for (final exercise in _matrixExercises) {
+      _anchorControllers.putIfAbsent(
+          exercise.id, () => TextEditingController());
+    }
   }
 
   @override
@@ -74,7 +80,7 @@ class _AnchorSetupScreenState extends ConsumerState<AnchorSetupScreen> {
     super.dispose();
   }
 
-  Future<void> _save() async {
+  Map<String, double> _currentAnchors() {
     final anchors = <String, double>{};
     for (final exercise in _matrixExercises) {
       final text =
@@ -82,22 +88,27 @@ class _AnchorSetupScreenState extends ConsumerState<AnchorSetupScreen> {
       final value = double.tryParse(text);
       if (value != null) anchors[exercise.id] = value;
     }
+    return anchors;
+  }
+
+  Program _buildProgram() {
+    final anchors = _currentAnchors();
     final name = _nameController.text.trim();
-    final program = Program(
+    return Program(
       id: '${widget.preset.id}-${DateTime.now().millisecondsSinceEpoch}',
       name: name.isEmpty ? widget.preset.name : name,
       weeks: widget.preset.weeks,
       restDaysAfter: widget.preset.restDaysAfter,
       description: widget.preset.description,
       days: [
-        for (var i = 0; i < widget.preset.days.length; i++)
+        for (var i = 0; i < _days.length; i++)
           ProgramDay(
-            name: widget.preset.days[i].name,
-            weekday: _weekdays[i],
-            hour: _dayHours[i],
-            minute: _dayMinutes[i],
+            name: _days[i].name,
+            weekday: i < _weekdays.length ? _weekdays[i] : null,
+            hour: i < _dayHours.length ? _dayHours[i] : null,
+            minute: i < _dayMinutes.length ? _dayMinutes[i] : null,
             slots: [
-              for (final slot in widget.preset.days[i].slots)
+              for (final slot in _days[i].slots)
                 ExerciseSlot(
                   exercise: slot.exercise,
                   scheme: slot.scheme,
@@ -105,11 +116,46 @@ class _AnchorSetupScreenState extends ConsumerState<AnchorSetupScreen> {
                   overrides: slot.overrides,
                   percentOf: slot.percentOf,
                   note: slot.note,
+                  weekOffset: slot.weekOffset,
                 ),
             ],
           ),
       ],
     );
+  }
+
+  /// Редактор структуры до создания: перенос упражнений между днями,
+  /// удаление лишнего дня. Результат возвращается без записи в БД —
+  /// календарь заполнится только после «Создать программу».
+  Future<void> _editStructure() async {
+    final edited = await Navigator.of(context).push<Program>(MaterialPageRoute(
+      builder: (_) => ProgramEditorScreen(
+        program: _buildProgram(),
+        returnResult: true,
+      ),
+    ));
+    if (edited == null || !mounted) return;
+    setState(() {
+      _days = edited.days;
+      while (_weekdays.length < _days.length) {
+        final i = _weekdays.length;
+        _weekdays.add(_days[i].weekday ??
+            weekdayFromName(_days[i].name) ??
+            ((DateTime.now().weekday + i - 1) % 7 + 1));
+        _dayHours.add(_days[i].hour ?? 18);
+        _dayMinutes.add(_days[i].minute ?? 0);
+      }
+      if (_weekdays.length > _days.length) {
+        _weekdays.removeRange(_days.length, _weekdays.length);
+        _dayHours.removeRange(_days.length, _dayHours.length);
+        _dayMinutes.removeRange(_days.length, _dayMinutes.length);
+      }
+      _ensureAnchorControllers();
+    });
+  }
+
+  Future<void> _save() async {
+    final program = _buildProgram();
     final repo = ref.read(repositoryProvider);
     await repo.saveProgram(program, versionLabel: 'создание');
     final count =
@@ -169,10 +215,10 @@ class _AnchorSetupScreenState extends ConsumerState<AnchorSetupScreen> {
               }
             },
           ),
-          for (var i = 0; i < widget.preset.days.length; i++)
+          for (var i = 0; i < _days.length; i++)
             Row(
               children: [
-                Expanded(child: Text(widget.preset.days[i].name)),
+                Expanded(child: Text(_days[i].name)),
                 DropdownButton<int>(
                   value: _weekdays[i],
                   items: [
@@ -202,7 +248,15 @@ class _AnchorSetupScreenState extends ConsumerState<AnchorSetupScreen> {
                 ),
               ],
             ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _editStructure,
+            icon: const Icon(Icons.edit_calendar),
+            label: const Text('Настроить дни и упражнения'),
+          ),
           Text(
+            'Можно перераспределить упражнения по дням (например, на 2 дня '
+            'вместо 3) и удалить лишние дни до создания программы. '
             'Все тренировки цикла сразу добавятся в календарь по датам '
             'с напоминаниями; выполнение отмечается по дням.',
             style: Theme.of(context).textTheme.bodySmall,

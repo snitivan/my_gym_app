@@ -8,6 +8,7 @@ import '../data/backup.dart';
 import '../data/fetch_text.dart';
 import '../data/file_pick.dart';
 import '../data/file_save.dart';
+import '../data/rest_notification.dart';
 import 'providers.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -24,11 +25,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _restWarmupController = TextEditingController();
   final _restWorkController = TextEditingController();
   String _shiftMode = 'all';
+  bool? _notificationsEnabled;
+  bool? _exactAlarms;
 
   @override
   void initState() {
     super.initState();
     _loadRest();
+    _loadNotificationStatus();
+  }
+
+  Future<void> _loadNotificationStatus() async {
+    if (kIsWeb) return;
+    final enabled = await areNotificationsEnabled();
+    final exact = await canScheduleExactAlarms();
+    if (!mounted) return;
+    setState(() {
+      _notificationsEnabled = enabled;
+      _exactAlarms = exact;
+    });
   }
 
   Future<void> _loadRest() async {
@@ -304,6 +319,70 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
           ),
+          if (!kIsWeb)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Уведомления',
+                        style: Theme.of(context).textTheme.titleSmall),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Уведомления системы: '
+                      '${_notificationsEnabled == null ? '…' : _notificationsEnabled! ? 'разрешены' : 'ЗАПРЕЩЕНЫ'}\n'
+                      'Точные будильники: '
+                      '${_exactAlarms == null ? '…' : _exactAlarms! ? 'разрешены' : 'не разрешены (будильники придут с задержкой)'}',
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton(
+                          onPressed: () async {
+                            await requestNotificationPermission();
+                            await _loadNotificationStatus();
+                          },
+                          child: const Text('Разрешить уведомления'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () async {
+                            await requestExactAlarmsPermission();
+                            await _loadNotificationStatus();
+                          },
+                          child: const Text('Точные будильники'),
+                        ),
+                        FilledButton.tonal(
+                          onPressed: () async {
+                            await scheduleTestNotification();
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                  content: Text(
+                                      'Тестовое уведомление придёт через '
+                                      '5 секунд — сверните приложение')),
+                            );
+                          },
+                          child: const Text('Тест через 5 сек'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'На vivo/Xiaomi/Huawei дополнительно разрешите '
+                      'приложению автозапуск (iManager/Безопасность) и снимите '
+                      'ограничения фоновой работы батареи — иначе система '
+                      'глушит будильники после закрытия приложения. '
+                      'При каждом запуске приложения напоминания '
+                      'перепланируются заново.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ),
           Card(
             child: ListTile(
               leading: const Icon(Icons.download),

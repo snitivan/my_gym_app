@@ -64,6 +64,7 @@ Future<void> showWorkoutDetail(BuildContext context, GymRepository repo,
     WorkoutRow workout, Program? program) async {
   final sets = await repo.setsForWorkout(workout.id);
   final comments = await repo.commentsForWorkout(workout.id);
+  final photos = await repo.photosForWorkout(workout.id);
   if (!context.mounted) return;
   final exerciseIds = <String>[];
   for (final s in sets) {
@@ -100,6 +101,42 @@ Future<void> showWorkoutDetail(BuildContext context, GymRepository repo,
                   Text(
                     'Комментарий: ${comments[exerciseId]}',
                     style: Theme.of(ctx).textTheme.bodySmall,
+                  ),
+                if (photos.any((p) => p.exerciseId == exerciseId))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final p in photos
+                            .where((p) => p.exerciseId == exerciseId))
+                          GestureDetector(
+                            onTap: () => showDialog<void>(
+                              context: ctx,
+                              builder: (photoCtx) => AlertDialog(
+                                content: Image.memory(p.bytes),
+                                actions: [
+                                  FilledButton(
+                                    onPressed: () =>
+                                        Navigator.pop(photoCtx),
+                                    child: const Text('Закрыть'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: Image.memory(
+                                p.bytes,
+                                width: 64,
+                                height: 64,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
               ],
               if (workout.notes.isNotEmpty)

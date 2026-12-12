@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/program.dart';
@@ -11,16 +14,33 @@ import '../data/repository.dart';
 import '../data/rest_notification.dart';
 import 'providers.dart';
 
-class _SetEntry {
+enum _SetKind { warmup, work, plain, extra }
+
+/// Подход упражнения: тип, план веса и запись факта. Порядок и состав
+/// списка изменяются пользователем (перенос/удаление подходов).
+class _SetItem {
+  _SetItem({
+    required this.kind,
+    this.planned,
+    this.weight,
+    this.reps,
+    this.forced = false,
+    this.logged = false,
+  });
+
+  final _SetKind kind;
+  double? planned;
   double? weight;
   int? reps;
-  bool forced = false;
+  bool forced;
+  bool logged;
 }
 
 /// Экран «Сегодня»: предписанные веса на неделю, запись факта, таймер отдыха,
 /// завершение с правилом прогрессии. Поддерживает отдельную тренировку одного
-/// упражнения (solo), дополнительные подходы, комментарии и зачёт с меньшим
-/// числом повторений.
+/// упражнения (solo), дополнительные/удаляемые подходы, порядок подходов,
+/// свою неделю упражнения, фото, комментарии и черновик для продолжения
+/// после случайного закрытия приложения.
 class WorkoutScreen extends ConsumerStatefulWidget {
   const WorkoutScreen({
     super.key,
@@ -29,6 +49,7 @@ class WorkoutScreen extends ConsumerStatefulWidget {
     this.initialDayIndex = 0,
     this.solo,
     this.date,
+    this.resume = false,
   });
 
   final Program program;
@@ -41,24 +62,32 @@ class WorkoutScreen extends ConsumerStatefulWidget {
   /// Дата записи (из календаря можно добавить тренировку задним числом).
   final DateTime? date;
 
+  /// Восстановить незавершённую тренировку из черновика.
+  final bool resume;
+
   @override
   ConsumerState<WorkoutScreen> createState() => _WorkoutScreenState();
 }
 
 class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
     with WidgetsBindingObserver {
-  late int _week = widget.initialWeek.clamp(1, widget.program.weeks);
+  late Program _program = widget.program;
+  late int _week = widget.initialWeek.clamp(1, _program.weeks);
   late int _dayIndex = widget.solo?.$1 ??
       widget.initialDayIndex
-          .clamp(0, widget.program.days.isEmpty ? 0 : widget.program.days.length - 1);
-  final Map<(int, int), _SetEntry> _logs = {};
-  final Map<int, int> _extra = {};
+          .clamp(0, _program.days.isEmpty ? 0 : _program.days.length - 1);
+  final Map<int, List<_SetItem>> _sets = {};
   final Map<int, TextEditingController> _commentControllers = {};
+  final Map<String, List<int>> _photosByExercise = {};
+  final Map<int, Uint8List> _photoBytes = {};
   Timer? _restTimer;
   int _restSeconds = 0;
   DateTime? _restEndsAt;
   int _restWarmup = 180;
   int _restWork = 300;
+  late GymRepository _repo;
+  Timer? _draftDebounce;
+  bool _finished = false;
   // Контроллеры диалогов живут до dispose экрана: диалог ещё анимируется
   // закрытием, когда код уже продолжает выполнение.
   final List<TextEditingController> _dialogControllers = [];
@@ -69,10 +98,14 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
     return controller;
   }
 
+  String get _draftKey => widget.solo != null
+      ? '${_program.id}/solo:${widget.solo!.$1}:${widget.solo!.$2}'
+      : _program.id;
+
   List<int> get _visibleSlots {
     final solo = widget.solo;
     if (solo != null) return [solo.$2];
-    final day = widget.program.days[_dayIndex];
+    final day = _program.days[_dayIndex];
     return [for (var s = 0; s < day.slots.length; s++) s];
   }
 
@@ -80,17 +113,161 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _repo = ref.read(repositoryProvider);
     _loadRestSettings();
+    if (_program.days.isNotEmpty) {
+      _initSets();
+      if (widget.resume) {
+        _restoreDraft();
+      } else {
+        // новый заход — старый черновик этой программы больше не актуален
+        _repo.deleteDraft(_draftKey);
+      }
+    }
   }
 
   Future<void> _loadRestSettings() async {
-    final repo = ref.read(repositoryProvider);
-    final warmup = int.tryParse(await repo.setting('restWarmup') ?? '');
-    final work = int.tryParse(await repo.setting('restWork') ?? '');
+    final warmup = int.tryParse(await _repo.setting('restWarmup') ?? '');
+    final work = int.tryParse(await _repo.setting('restWork') ?? '');
     if (!mounted) return;
     setState(() {
       _restWarmup = warmup ?? 180;
       _restWork = work ?? 300;
+    });
+  }
+
+  List<_SetItem> _freshSets(int s) {
+    final slot = _program.days[_dayIndex].slots[s];
+    final scheme = slot.scheme;
+    final weights = resolveWeek(_program, _week)[_dayIndex][s].weights;
+    return [
+      for (var i = 0; i < scheme.sets; i++)
+        _SetItem(
+          kind: scheme.matrix
+              ? (i < scheme.sets - 3 ? _SetKind.warmup : _SetKind.work)
+              : _SetKind.plain,
+          planned: i < weights.length ? weights[i] : weights.last,
+        ),
+    ];
+  }
+
+  void _initSets() {
+    for (final s in _visibleSlots) {
+      _sets[s] = _freshSets(s);
+    }
+  }
+
+  // ---- черновик: автосохранение и восстановление ----
+
+  void _saveDraft() {
+    if (_finished) return;
+    _draftDebounce?.cancel();
+    _draftDebounce = Timer(const Duration(milliseconds: 300), _writeDraft);
+  }
+
+  Future<void> _writeDraft() async {
+    if (_finished || _program.days.isEmpty) return;
+    final state = {
+      'week': _week,
+      'dayIndex': _dayIndex,
+      'solo': widget.solo == null ? null : [widget.solo!.$1, widget.solo!.$2],
+      'restEndsAt': _restEndsAt?.toIso8601String(),
+      'slots': {
+        for (final s in _visibleSlots)
+          '$s': {
+            'sets': [
+              for (final item in _sets[s] ?? <_SetItem>[])
+                {
+                  'kind': item.kind.name,
+                  'planned': item.planned,
+                  'weight': item.weight,
+                  'reps': item.reps,
+                  'forced': item.forced,
+                  'logged': item.logged,
+                },
+            ],
+            'comment': _commentControllers[s]?.text ?? '',
+          },
+      },
+      'photos': _photosByExercise,
+    };
+    try {
+      await _repo.saveDraft(
+        key: _draftKey,
+        programId: _program.id,
+        week: _week,
+        dayIndex: _dayIndex,
+        date: widget.date,
+        stateJson: jsonEncode(state),
+      );
+    } catch (e) {
+      // автосохранение не должно ронять экран (например, БД уже закрыта)
+      debugPrint('draft save: $e');
+    }
+  }
+
+  Future<void> _restoreDraft() async {
+    final row = await _repo.draftByKey(_draftKey);
+    if (row == null || !mounted) return;
+    final j = jsonDecode(row.stateJson) as Map<String, dynamic>;
+    final week = (j['week'] as num).toInt().clamp(1, _program.weeks);
+    final dayIndex = widget.solo != null
+        ? _dayIndex
+        : (j['dayIndex'] as num)
+            .toInt()
+            .clamp(0, _program.days.length - 1);
+    final slotsJson = (j['slots'] as Map<String, dynamic>? ?? {});
+    final photosJson = (j['photos'] as Map<String, dynamic>? ?? {});
+    final restEndsAt = j['restEndsAt'] == null
+        ? null
+        : DateTime.tryParse(j['restEndsAt'] as String);
+    setState(() {
+      _week = week;
+      _dayIndex = dayIndex;
+      _sets.clear();
+      for (final s in _visibleSlots) {
+        final slotJson = slotsJson['$s'] as Map<String, dynamic>?;
+        if (slotJson == null) {
+          _sets[s] = _freshSets(s);
+          continue;
+        }
+        _sets[s] = [
+          for (final raw in (slotJson['sets'] as List<dynamic>? ?? []))
+            _SetItem(
+              kind: _SetKind.values.byName((raw as Map)['kind'] as String),
+              planned: (raw['planned'] as num?)?.toDouble(),
+              weight: (raw['weight'] as num?)?.toDouble(),
+              reps: (raw['reps'] as num?)?.toInt(),
+              forced: raw['forced'] as bool? ?? false,
+              logged: raw['logged'] as bool? ?? false,
+            ),
+        ];
+        final comment = slotJson['comment'] as String? ?? '';
+        if (comment.isNotEmpty) {
+          _commentControllers
+              .putIfAbsent(s, () => TextEditingController())
+              .text = comment;
+        }
+      }
+      _photosByExercise.clear();
+      for (final entry in photosJson.entries) {
+        _photosByExercise[entry.key] = [
+          for (final id in entry.value as List<dynamic>) (id as num).toInt(),
+        ];
+      }
+      if (restEndsAt != null && restEndsAt.isAfter(clock.now())) {
+        _restEndsAt = restEndsAt;
+        _syncRest();
+        _ensureTicker();
+        scheduleRestEnd(restEndsAt);
+      }
+    });
+    final photos = await _repo.photosForDraft(_draftKey);
+    if (!mounted) return;
+    setState(() {
+      for (final p in photos) {
+        _photoBytes[p.id] = p.bytes;
+      }
     });
   }
 
@@ -102,6 +279,11 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
       _syncRest();
       _ensureTicker();
     }
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _draftDebounce?.cancel();
+      _writeDraft();
+    }
   }
 
   @override
@@ -109,6 +291,10 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
     WidgetsBinding.instance.removeObserver(this);
     _restTimer?.cancel();
     cancelRestEnd();
+    if (_draftDebounce?.isActive ?? false) {
+      _draftDebounce?.cancel();
+      _writeDraft();
+    }
     for (final controller in _dialogControllers) {
       controller.dispose();
     }
@@ -126,27 +312,23 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
     return 1; // 'max' — до отказа, любой записанный результат считается
   }
 
-  bool _isWorkSet(SetScheme scheme, int setIndex) =>
-      !scheme.matrix || setIndex >= scheme.sets - 3;
-
-  bool _setDone(int slotIndex, int setIndex) {
-    final entry = _logs[(slotIndex, setIndex)];
-    if (entry == null) return false;
-    if (entry.forced) return true;
-    if (entry.reps == null) return false;
-    final scheme = widget.program.days[_dayIndex].slots[slotIndex].scheme;
-    return entry.reps! >= _targetReps(scheme.reps);
+  bool _itemDone(int s, _SetItem item) {
+    if (!item.logged) return false;
+    if (item.forced) return true;
+    if (item.reps == null) return false;
+    final scheme = _program.days[_dayIndex].slots[s].scheme;
+    return item.reps! >= _targetReps(scheme.reps);
   }
 
   /// Прогрессия считается только по матричным (основным) упражнениям;
-  /// пресс/икры/вис по книге можно исключать при перегрузе.
+  /// удалённые подходы не учитываются.
   bool _allWorkSetsCompleted() {
-    final day = widget.program.days[_dayIndex];
     for (final s in _visibleSlots) {
-      final scheme = day.slots[s].scheme;
+      final scheme = _program.days[_dayIndex].slots[s].scheme;
       if (!scheme.matrix) continue;
-      for (var i = scheme.sets - 3; i < scheme.sets; i++) {
-        if (!_setDone(s, i)) return false;
+      for (final item in _sets[s] ?? <_SetItem>[]) {
+        if (item.kind != _SetKind.work) continue;
+        if (!_itemDone(s, item)) return false;
       }
     }
     return true;
@@ -159,10 +341,21 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
       final scheme = day.slots[s].scheme;
       if (!scheme.matrix) continue;
       final target = _targetReps(scheme.reps);
+      final exLogs =
+          logs.where((l) => l.exerciseId == day.slots[s].exercise.id).toList();
+      if (exLogs.any((l) => l.isWork != null)) {
+        for (final log in exLogs.where((l) => l.isWork == true)) {
+          if (!log.forced && (log.reps == null || log.reps! < target)) {
+            return false;
+          }
+        }
+        continue;
+      }
+      // старые записи без признака рабочего сета — по индексам схемы
       for (var i = scheme.sets - 3; i < scheme.sets; i++) {
         SetLogRow? log;
-        for (final l in logs) {
-          if (l.exerciseId == day.slots[s].exercise.id && l.setIndex == i) {
+        for (final l in exLogs) {
+          if (l.setIndex == i) {
             log = l;
             break;
           }
@@ -182,6 +375,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
     setState(() => _restSeconds = seconds);
     _ensureTicker();
     scheduleRestEnd(_restEndsAt!);
+    _saveDraft();
   }
 
   void _ensureTicker() {
@@ -207,15 +401,16 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
   String _fmt(double v) =>
       v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
 
-  Future<void> _logSet(int slotIndex, int setIndex, double? planned) async {
-    final slot = widget.program.days[_dayIndex].slots[slotIndex];
-    final entry = _logs[(slotIndex, setIndex)];
-    final weightController = _newController(entry?.weight != null
-        ? _fmt(entry!.weight!)
-        : (planned == null ? '' : _fmt(planned)));
-    final repsController = _newController(
-        entry?.reps?.toString() ?? _targetReps(slot.scheme.reps).toString());
-    var forced = entry?.forced ?? false;
+  Future<void> _logSet(int slotIndex, int setIndex) async {
+    final slot = _program.days[_dayIndex].slots[slotIndex];
+    final item = _sets[slotIndex]![setIndex];
+    final weightController = _newController(item.logged && item.weight != null
+        ? _fmt(item.weight!)
+        : (item.planned == null ? '' : _fmt(item.planned!)));
+    final repsController = _newController(item.logged && item.reps != null
+        ? item.reps.toString()
+        : _targetReps(slot.scheme.reps).toString());
+    var forced = item.forced;
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -268,36 +463,264 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
           double.tryParse(weightController.text.trim().replaceAll(',', '.'));
       final reps = int.tryParse(repsController.text.trim());
       setState(() {
-        _logs[(slotIndex, setIndex)] = _SetEntry()
+        item
           ..weight = weight
           ..reps = reps
-          ..forced = forced;
+          ..forced = forced
+          ..logged = true;
       });
-      _startRest(work: _isWorkSet(slot.scheme, setIndex));
+      _startRest(work: item.kind == _SetKind.work);
+      _saveDraft();
     }
   }
 
+  // ---- операции с подходами: порядок, удаление, добавление ----
+
+  void _moveSet(int s, int index, int delta) {
+    final items = _sets[s]!;
+    final target = index + delta;
+    if (target < 0 || target >= items.length) return;
+    setState(() {
+      final tmp = items[index];
+      items[index] = items[target];
+      items[target] = tmp;
+    });
+    _saveDraft();
+  }
+
+  Future<void> _deleteSet(int s, int index) async {
+    final item = _sets[s]![index];
+    if (item.logged) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Удалить подход?'),
+          content: const Text('Запись факта этого подхода будет удалена.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Удалить'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    }
+    setState(() => _sets[s]!.removeAt(index));
+    _saveDraft();
+  }
+
+  void _addSet(int s) {
+    final items = _sets[s]!;
+    double? planned;
+    for (final item in items.reversed) {
+      if (item.kind == _SetKind.work || item.kind == _SetKind.plain) {
+        planned = item.planned;
+        break;
+      }
+    }
+    planned ??= items.isEmpty ? null : items.last.planned;
+    setState(() => items.add(_SetItem(kind: _SetKind.extra, planned: planned)));
+    _saveDraft();
+  }
+
+  // ---- неделя упражнения ----
+
+  Program _withSlot(int dayIndex, int slotIndex, ExerciseSlot newSlot) {
+    final p = _program;
+    return Program(
+      id: p.id,
+      name: p.name,
+      weeks: p.weeks,
+      restDaysAfter: p.restDaysAfter,
+      description: p.description,
+      days: [
+        for (var d = 0; d < p.days.length; d++)
+          ProgramDay(
+            name: p.days[d].name,
+            weekday: p.days[d].weekday,
+            hour: p.days[d].hour,
+            minute: p.days[d].minute,
+            slots: [
+              for (var s = 0; s < p.days[d].slots.length; s++)
+                d == dayIndex && s == slotIndex
+                    ? newSlot
+                    : p.days[d].slots[s],
+            ],
+          ),
+      ],
+    );
+  }
+
+  Future<void> _pickExerciseWeek(int s) async {
+    final slot = _program.days[_dayIndex].slots[s];
+    var chosen = (_week + slot.weekOffset).clamp(1, _program.weeks);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text('Неделя • ${slot.exercise.name}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButton<int>(
+                value: chosen,
+                isExpanded: true,
+                items: [
+                  for (var w = 1; w <= _program.weeks; w++)
+                    DropdownMenuItem(value: w, child: Text('Неделя $w')),
+                ],
+                onChanged: (v) => setDialogState(() => chosen = v ?? chosen),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Неделя программы: $_week. Выбор сохранится в программе: '
+                'в следующие тренировки упражнение будет прогрессировать '
+                'от выбранной недели по расписанию. Записи подходов '
+                'упражнения сбросятся.',
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Сохранить'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final offset = chosen - _week;
+    final newSlot = ExerciseSlot(
+      exercise: slot.exercise,
+      scheme: slot.scheme,
+      anchor: slot.anchor,
+      overrides: slot.overrides,
+      percentOf: slot.percentOf,
+      note: slot.note,
+      weekOffset: offset,
+      fixedWeight: slot.fixedWeight,
+    );
+    setState(() {
+      _program = _withSlot(_dayIndex, s, newSlot);
+      _sets[s] = _freshSets(s);
+    });
+    await _repo.saveProgram(_program, versionLabel: 'неделя упражнения');
+    ref.invalidate(programsProvider);
+    _saveDraft();
+  }
+
+  // ---- фото ----
+
+  Future<void> _addPhoto(int s) async {
+    final slot = _program.days[_dayIndex].slots[s];
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera),
+              title: const Text('Камера'),
+              onTap: () => Navigator.pop(ctx, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library),
+              title: const Text('Галерея'),
+              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    try {
+      final file = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 1280,
+        imageQuality: 70,
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      final id = await _repo.addPhoto(
+        draftKey: _draftKey,
+        exerciseId: slot.exercise.id,
+        bytes: bytes,
+      );
+      if (!mounted) return;
+      setState(() {
+        _photosByExercise.putIfAbsent(slot.exercise.id, () => []).add(id);
+        _photoBytes[id] = bytes;
+      });
+      _saveDraft();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось добавить фото: $e')),
+      );
+    }
+  }
+
+  Future<void> _viewPhoto(int id) async {
+    final bytes = _photoBytes[id];
+    if (bytes == null) return;
+    final deleted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        content: Image.memory(bytes),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Удалить'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Закрыть'),
+          ),
+        ],
+      ),
+    );
+    if (deleted != true || !mounted) return;
+    await _repo.deletePhoto(id);
+    setState(() {
+      for (final list in _photosByExercise.values) {
+        list.remove(id);
+      }
+      _photoBytes.remove(id);
+    });
+    _saveDraft();
+  }
+
   Future<void> _finish() async {
-    final program = widget.program;
-    final resolved = resolveWeek(program, _week);
+    final program = _program;
     final day = program.days[_dayIndex];
-    final repo = ref.read(repositoryProvider);
+    final repo = _repo;
     final solo = widget.solo;
 
     final sets = <LoggedSet>[];
     for (final s in _visibleSlots) {
-      final total = day.slots[s].scheme.sets + (_extra[s] ?? 0);
-      for (var i = 0; i < total; i++) {
-        final entry = _logs[(s, i)];
+      final items = _sets[s] ?? <_SetItem>[];
+      for (var i = 0; i < items.length; i++) {
+        final item = items[i];
         sets.add(LoggedSet(
           exerciseId: day.slots[s].exercise.id,
           setIndex: i,
-          plannedWeight: i < resolved[_dayIndex][s].weights.length
-              ? resolved[_dayIndex][s].weights[i]
-              : resolved[_dayIndex][s].weights.last,
-          weight: entry?.weight,
-          reps: entry?.reps,
-          forced: entry?.forced ?? false,
+          plannedWeight: item.planned,
+          weight: item.weight,
+          reps: item.reps,
+          forced: item.forced,
+          isWork: item.kind == _SetKind.work,
         ));
       }
     }
@@ -324,7 +747,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
     );
 
     final workoutDate = widget.date ?? DateTime.now();
-    await repo.logWorkout(
+    final workoutId = await repo.logWorkout(
       programId: program.id,
       week: _week,
       dayIndex: _dayIndex,
@@ -332,6 +755,10 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
       sets: sets,
       comments: comments,
     );
+    await repo.attachPhotosToWorkout(_draftKey, workoutId);
+    _finished = true;
+    _draftDebounce?.cancel();
+    await repo.deleteDraft(_draftKey);
     await repo.setCycleStart(program.id, workoutDate);
     // выполненный план снимается вместе с напоминанием
     final removedPlans = await repo.deletePlansFor(
@@ -472,55 +899,94 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
     if (mounted) Navigator.of(context).pop();
   }
 
-  Widget _setRow(int slotIndex, int setIndex, double? planned) {
-    final slot = widget.program.days[_dayIndex].slots[slotIndex];
-    final entry = _logs[(slotIndex, setIndex)];
-    final done = _setDone(slotIndex, setIndex);
-    final scheme = slot.scheme;
-    final String label;
-    if (setIndex >= scheme.sets) {
-      label = 'Доп. подход ${setIndex - scheme.sets + 1}';
-    } else if (scheme.matrix) {
-      label = setIndex < scheme.sets - 3
-          ? 'Разогрев ${setIndex + 1}'
-          : 'Рабочий ${setIndex - (scheme.sets - 3) + 1}';
-    } else {
-      label = 'Сет ${setIndex + 1}';
-    }
-    final weightText = planned == null ? 'свой вес' : '${_fmt(planned)} кг';
+  String _setLabel(int s, int index) {
+    final items = _sets[s]!;
+    final item = items[index];
+    final n = items.take(index + 1).where((e) => e.kind == item.kind).length;
+    return switch (item.kind) {
+      _SetKind.warmup => 'Разогрев $n',
+      _SetKind.work => 'Рабочий $n',
+      _SetKind.plain => 'Сет $n',
+      _SetKind.extra => 'Доп. подход $n',
+    };
+  }
+
+  Widget _setRow(int s, int index) {
+    final items = _sets[s]!;
+    final item = items[index];
+    final slot = _program.days[_dayIndex].slots[s];
+    final done = _itemDone(s, item);
+    final label = _setLabel(s, index);
+    final weightText =
+        item.planned == null ? 'свой вес' : '${_fmt(item.planned!)} кг';
     return ListTile(
       dense: true,
       leading: Icon(
         done ? Icons.check_circle : Icons.radio_button_unchecked,
         color: done ? Colors.green : null,
       ),
-      title: Text('$label • $weightText × ${scheme.reps}'),
-      subtitle: entry == null
+      title: Text('$label • $weightText × ${slot.scheme.reps}'),
+      subtitle: !item.logged
           ? null
           : Text(
-              'Факт: ${entry.weight == null ? 'свой вес' : '${_fmt(entry.weight!)} кг'}'
-              ' × ${entry.reps ?? '—'}'
-              '${entry.forced ? ' • зачтено' : ''}',
+              'Факт: ${item.weight == null ? 'свой вес' : '${_fmt(item.weight!)} кг'}'
+              ' × ${item.reps ?? '—'}'
+              '${item.forced ? ' • зачтено' : ''}',
             ),
-      onTap: () => _logSet(slotIndex, setIndex, planned),
+      onTap: () => _logSet(s, index),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: 'Подход выше',
+            icon: const Icon(Icons.arrow_upward, size: 18),
+            visualDensity: VisualDensity.compact,
+            onPressed: index > 0 ? () => _moveSet(s, index, -1) : null,
+          ),
+          IconButton(
+            tooltip: 'Подход ниже',
+            icon: const Icon(Icons.arrow_downward, size: 18),
+            visualDensity: VisualDensity.compact,
+            onPressed:
+                index < items.length - 1 ? () => _moveSet(s, index, 1) : null,
+          ),
+          IconButton(
+            tooltip: 'Удалить подход',
+            icon: const Icon(Icons.delete_outline, size: 18),
+            visualDensity: VisualDensity.compact,
+            onPressed: () => _deleteSet(s, index),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _exerciseCard(int s, List<double?> weights) {
-    final slot = widget.program.days[_dayIndex].slots[s];
-    final extraCount = _extra[s] ?? 0;
+  Widget _exerciseCard(int s) {
+    final slot = _program.days[_dayIndex].slots[s];
+    final items = _sets[s] ?? <_SetItem>[];
     final commentController = _commentControllers.putIfAbsent(
         s, () => TextEditingController());
-    final workWeight = weights.length > 2 ? weights[2] : null;
+    final photoIds = _photosByExercise[slot.exercise.id] ?? const [];
     return Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-            child: Text(
-              slot.exercise.name,
-              style: Theme.of(context).textTheme.titleSmall,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    slot.exercise.name,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () => _pickExerciseWeek(s),
+                  icon: const Icon(Icons.calendar_view_week, size: 16),
+                  label: Text('Неделя ${_week + slot.weekOffset}'),
+                ),
+              ],
             ),
           ),
           if (slot.weekOffset != 0)
@@ -541,26 +1007,55 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
-          for (var i = 0; i < slot.scheme.sets + extraCount; i++)
-            _setRow(
-              s,
-              i,
-              i < weights.length ? weights[i] : workWeight,
-            ),
+          for (var i = 0; i < items.length; i++) _setRow(s, i),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: TextField(
               controller: commentController,
+              onChanged: (_) => _saveDraft(),
               decoration: const InputDecoration(
                 labelText: 'Комментарий к упражнению',
                 isDense: true,
               ),
             ),
           ),
-          TextButton.icon(
-            onPressed: () => setState(() => _extra[s] = extraCount + 1),
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('Добавить подход'),
+          if (photoIds.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final id in photoIds)
+                    if (_photoBytes[id] != null)
+                      GestureDetector(
+                        onTap: () => _viewPhoto(id),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: Image.memory(
+                            _photoBytes[id]!,
+                            width: 64,
+                            height: 64,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          Row(
+            children: [
+              TextButton.icon(
+                onPressed: () => _addSet(s),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Добавить подход'),
+              ),
+              TextButton.icon(
+                onPressed: () => _addPhoto(s),
+                icon: const Icon(Icons.photo_camera, size: 18),
+                label: const Text('Фото'),
+              ),
+            ],
           ),
         ],
       ),
@@ -569,8 +1064,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
 
   @override
   Widget build(BuildContext context) {
-    final program = widget.program;
-    final resolved = resolveWeek(program, _week);
+    final program = _program;
     final restText =
         '${_restSeconds ~/ 60}:${(_restSeconds % 60).toString().padLeft(2, '0')}';
     if (program.days.isEmpty) {
@@ -603,8 +1097,10 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
                       if (value == null) return;
                       setState(() {
                         _week = value;
-                        _logs.clear();
+                        _sets.clear();
+                        _initSets();
                       });
+                      _saveDraft();
                     },
                   ),
                 ),
@@ -623,8 +1119,13 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
                         if (value == null) return;
                         setState(() {
                           _dayIndex = value;
-                          _logs.clear();
+                          _sets.clear();
+                          _initSets();
+                          for (final c in _commentControllers.values) {
+                            c.clear();
+                          }
                         });
+                        _saveDraft();
                       },
                     ),
                   ),
@@ -646,6 +1147,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
                       _restEndsAt = null;
                       cancelRestEnd();
                       setState(() => _restSeconds = 0);
+                      _saveDraft();
                     },
                     child: const Text('Пропустить'),
                   ),
@@ -656,8 +1158,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                for (final s in _visibleSlots)
-                  _exerciseCard(s, resolved[_dayIndex][s].weights),
+                for (final s in _visibleSlots) _exerciseCard(s),
               ],
             ),
           ),

@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/repository.dart';
 import '../data/rest_notification.dart';
 import 'calendar_screen.dart';
 import 'history_screen.dart';
@@ -9,6 +12,7 @@ import 'providers.dart';
 import 'records_screen.dart';
 import 'settings_screen.dart';
 import 'workout_detail.dart';
+import 'workout_screen.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -23,7 +27,123 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkMissed());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _startup());
+  }
+
+  Future<void> _startup() async {
+    final repo = ref.read(repositoryProvider);
+    await initNotifications();
+    await syncPlanNotifications(repo);
+    await _cleanStaleRestNotification(repo);
+    if (!mounted) return;
+    await _checkDraft();
+    if (!mounted) return;
+    await _checkMissed();
+  }
+
+  /// Уведомление об отдыхе не должно переживать сброшенный черновик.
+  Future<void> _cleanStaleRestNotification(GymRepository repo) async {
+    final drafts = await repo.allDrafts();
+    final now = DateTime.now();
+    for (final draft in drafts) {
+      try {
+        final j = jsonDecode(draft.stateJson) as Map<String, dynamic>;
+        final endsAt = j['restEndsAt'] == null
+            ? null
+            : DateTime.tryParse(j['restEndsAt'] as String);
+        if (endsAt != null && endsAt.isAfter(now)) return;
+      } catch (_) {}
+    }
+    await cancelRestEnd();
+  }
+
+  /// Незавершённая тренировка (приложение закрыли/свернули и убили):
+  /// предлагаем продолжить из черновика.
+  Future<void> _checkDraft() async {
+    final repo = ref.read(repositoryProvider);
+    final drafts = await repo.allDrafts();
+    if (drafts.isEmpty || !mounted) return;
+    final programs = await repo.programs(includeArchived: true);
+    final byId = {for (final p in programs) p.id: p};
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Незавершённая тренировка'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Эти тренировки не были завершены:'),
+                const SizedBox(height: 8),
+                for (final draft in drafts)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${byId[draft.programId]?.name ?? draft.programId}'
+                            ' • неделя ${draft.week}'
+                            ' • ${byId[draft.programId] != null && draft.dayIndex < byId[draft.programId]!.days.length ? byId[draft.programId]!.days[draft.dayIndex].name : 'день ${draft.dayIndex + 1}'}',
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            final program = byId[draft.programId];
+                            if (program == null) return;
+                            (int, int)? solo;
+                            try {
+                              final j = jsonDecode(draft.stateJson)
+                                  as Map<String, dynamic>;
+                              final s = j['solo'] as List<dynamic>?;
+                              if (s != null) {
+                                solo = (
+                                  (s[0] as num).toInt(),
+                                  (s[1] as num).toInt()
+                                );
+                              }
+                            } catch (_) {}
+                            Navigator.of(context).push(MaterialPageRoute(
+                              builder: (_) => WorkoutScreen(
+                                program: program,
+                                initialWeek: draft.week,
+                                initialDayIndex: draft.dayIndex,
+                                solo: solo,
+                                date: draft.date,
+                                resume: true,
+                              ),
+                            ));
+                          },
+                          child: const Text('Продолжить'),
+                        ),
+                        IconButton(
+                          tooltip: 'Сбросить черновик',
+                          icon: const Icon(Icons.delete_outline, size: 18),
+                          onPressed: () async {
+                            await repo.deleteDraft(draft.key);
+                            if (ctx.mounted) Navigator.pop(ctx);
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Позже'),
+          ),
+        ],
+      ),
+    );
   }
 
   /// При открытии приложения предлагаем перенести пропущенные планы.

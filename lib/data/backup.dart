@@ -12,6 +12,7 @@ Future<String> exportBackupJson(AppDatabase db) async {
   final versions = await db.select(db.programVersions).get();
   final workouts = await db.select(db.workouts).get();
   final sets = await db.select(db.setLogs).get();
+  final photos = await db.select(db.exercisePhotos).get();
   final settings = await db.select(db.settings).get();
   final data = {
     'version': backupVersion,
@@ -60,6 +61,18 @@ Future<String> exportBackupJson(AppDatabase db) async {
           'plannedWeight': r.plannedWeight,
           'weight': r.weight,
           'reps': r.reps,
+          'forced': r.forced,
+          if (r.isWork != null) 'isWork': r.isWork,
+        },
+    ],
+    'exercisePhotos': [
+      for (final r in photos)
+        {
+          'id': r.id,
+          'workoutId': r.workoutId,
+          'exerciseId': r.exerciseId,
+          'bytes': base64Encode(r.bytes),
+          'createdAt': r.createdAt.toIso8601String(),
         },
     ],
     'settings': [
@@ -84,6 +97,8 @@ Future<void> importBackupJson(AppDatabase db, String json) async {
 
   await db.transaction(() async {
     await db.delete(db.setLogs).go();
+    await db.delete(db.exercisePhotos).go();
+    await db.delete(db.workoutDrafts).go();
     await db.delete(db.workouts).go();
     await db.delete(db.programVersions).go();
     await db.delete(db.programs).go();
@@ -128,6 +143,17 @@ Future<void> importBackupJson(AppDatabase db, String json) async {
             plannedWeight: Value(real(r['plannedWeight'])),
             weight: Value(real(r['weight'])),
             reps: Value(integer(r['reps'])),
+            forced: Value(r['forced'] as bool? ?? false),
+            isWork: Value(r['isWork'] as bool?),
+          ));
+    }
+    for (final r in rows('exercisePhotos')) {
+      await db.into(db.exercisePhotos).insert(ExercisePhotosCompanion.insert(
+            id: Value(integer(r['id'])!),
+            workoutId: Value(integer(r['workoutId'])),
+            exerciseId: r['exerciseId'] as String,
+            bytes: base64Decode(r['bytes'] as String),
+            createdAt: dt(r['createdAt']),
           ));
     }
     for (final r in rows('settings')) {

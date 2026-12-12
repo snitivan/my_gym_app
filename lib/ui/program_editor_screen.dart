@@ -22,9 +22,17 @@ String _fmt(double v) =>
 /// Редактор программы-комбинатора: дни и упражнения, ротация дней под
 /// нужное число тренировок в неделю, процентные ссылки между упражнениями.
 class ProgramEditorScreen extends ConsumerStatefulWidget {
-  const ProgramEditorScreen({super.key, required this.program});
+  const ProgramEditorScreen({
+    super.key,
+    required this.program,
+    this.returnResult = false,
+  });
 
   final Program program;
+
+  /// Не сохранять в БД, а вернуть изменённую программу через Navigator.pop
+  /// (используется на этапе создания программы из пресета).
+  final bool returnResult;
 
   @override
   ConsumerState<ProgramEditorScreen> createState() =>
@@ -497,6 +505,10 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
   }
 
   Future<void> _save() async {
+    if (widget.returnResult) {
+      Navigator.of(context).pop(_rebuild());
+      return;
+    }
     await ref
         .read(repositoryProvider)
         .saveProgram(_rebuild(), versionLabel: 'редактор');
@@ -574,8 +586,8 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
         actions: [
           IconButton(
             onPressed: _save,
-            icon: const Icon(Icons.save),
-            tooltip: 'Сохранить',
+            icon: Icon(widget.returnResult ? Icons.check : Icons.save),
+            tooltip: widget.returnResult ? 'Готово' : 'Сохранить',
           ),
         ],
       ),

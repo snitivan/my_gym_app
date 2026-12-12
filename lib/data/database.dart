@@ -59,6 +59,10 @@ class SetLogs extends Table {
 
   /// Зачёт сета выполненным даже при меньшем числе повторений (галочка).
   BoolColumn get forced => boolean().withDefault(const Constant(false))();
+
+  /// Рабочий сет (для проверки завершения недели после удаления/переноса
+  /// подходов). null — старые записи: тип определяется по индексу схемы.
+  BoolColumn get isWork => boolean().nullable()();
 }
 
 /// Комментарии к упражнениям внутри конкретной тренировки.
@@ -103,6 +107,35 @@ class PlannedWorkouts extends Table {
   TextColumn get note => text().withDefault(const Constant(''))();
 }
 
+/// Фото упражнений: во время тренировки привязаны к черновику (draftKey),
+/// после завершения — к записи журнала (workoutId). Байты хранятся в БД,
+/// чтобы одинаково работать на Android и web и попадать в бэкап.
+@DataClassName('ExercisePhotoRow')
+class ExercisePhotos extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get draftKey => text().nullable()();
+  IntColumn get workoutId => integer().nullable().references(Workouts, #id)();
+  TextColumn get exerciseId => text()();
+  BlobColumn get bytes => blob()();
+  DateTimeColumn get createdAt => dateTime()();
+}
+
+/// Черновик незавершённой тренировки: автосохранение состояния, чтобы
+/// продолжить после случайного закрытия приложения или выхода с экрана.
+@DataClassName('WorkoutDraftRow')
+class WorkoutDrafts extends Table {
+  TextColumn get key => text()();
+  TextColumn get programId => text()();
+  IntColumn get week => integer()();
+  IntColumn get dayIndex => integer()();
+  DateTimeColumn get date => dateTime().nullable()();
+  TextColumn get stateJson => text()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {key};
+}
+
 @DriftDatabase(tables: [
   Programs,
   ProgramVersions,
@@ -112,6 +145,8 @@ class PlannedWorkouts extends Table {
   MaxTests,
   Settings,
   PlannedWorkouts,
+  ExercisePhotos,
+  WorkoutDrafts,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase()
@@ -130,7 +165,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -153,6 +188,11 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from == 4) {
             await m.addColumn(plannedWorkouts, plannedWorkouts.note);
+          }
+          if (from < 6) {
+            await m.addColumn(setLogs, setLogs.isWork);
+            await m.createTable(exercisePhotos);
+            await m.createTable(workoutDrafts);
           }
         },
       );

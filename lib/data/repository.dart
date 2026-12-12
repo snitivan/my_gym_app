@@ -14,6 +14,7 @@ class LoggedSet {
     this.weight,
     this.reps,
     this.forced = false,
+    this.isWork = false,
   });
 
   final String exerciseId;
@@ -24,6 +25,9 @@ class LoggedSet {
 
   /// Зачёт выполненным при меньшем числе повторений (галочка).
   final bool forced;
+
+  /// Рабочий сет матрицы — по нему проверяется завершение недели.
+  final bool isWork;
 }
 
 /// Даты жизни цикла программы.
@@ -171,11 +175,22 @@ class GymRepository {
             ..orderBy([(t) => OrderingTerm.desc(t.id)]))
           .get();
 
-  Future<void> deleteProgram(String id) async {
+  /// Удаляет программу вместе с её планами в календаре и черновиками.
+  /// Возвращает id удалённых планов — вызывающий код отменяет их напоминания.
+  /// Журнал и рекорды остаются.
+  Future<List<int>> deleteProgram(String id) async {
+    final planIds = await deletePlansForProgram(id);
+    final drafts = await (db.select(db.workoutDrafts)
+          ..where((t) => t.programId.equals(id)))
+        .get();
+    for (final draft in drafts) {
+      await deleteDraft(draft.key);
+    }
     await (db.delete(db.programVersions)
           ..where((t) => t.programId.equals(id)))
         .go();
     await (db.delete(db.programs)..where((t) => t.id.equals(id))).go();
+    return planIds;
   }
 
   Future<int> logWorkout({
@@ -204,6 +219,7 @@ class GymRepository {
               weight: Value(set.weight),
               reps: Value(set.reps),
               forced: Value(set.forced),
+              isWork: Value(set.isWork),
             ));
       }
       for (final entry in comments.entries) {
@@ -231,12 +247,17 @@ class GymRepository {
     await (db.delete(db.exerciseComments)
           ..where((t) => t.workoutId.equals(id)))
         .go();
+    await (db.delete(db.exercisePhotos)
+          ..where((t) => t.workoutId.equals(id)))
+        .go();
     await (db.delete(db.workouts)..where((t) => t.id.equals(id))).go();
   }
 
   Future<void> clearWorkouts() async {
     await db.delete(db.setLogs).go();
     await db.delete(db.exerciseComments).go();
+    await db.delete(db.exercisePhotos).go();
+    await db.delete(db.workoutDrafts).go();
     await db.delete(db.workouts).go();
   }
 
@@ -416,6 +437,84 @@ class GymRepository {
     }
     return [for (final row in rows) row.id];
   }
+
+  // ---- черновики незавершённых тренировок ----
+
+  Future<void> saveDraft({
+    required String key,
+    required String programId,
+    required int week,
+    required int dayIndex,
+    DateTime? date,
+    required String stateJson,
+  }) =>
+      db.into(db.workoutDrafts).insertOnConflictUpdate(
+          WorkoutDraftsCompanion.insert(
+            key: key,
+            programId: programId,
+            week: week,
+            dayIndex: dayIndex,
+            date: Value(date),
+            stateJson: stateJson,
+            updatedAt: DateTime.now(),
+          ));
+
+  Future<WorkoutDraftRow?> draftByKey(String key) =>
+      (db.select(db.workoutDrafts)..where((t) => t.key.equals(key)))
+          .getSingleOrNull();
+
+  Future<List<WorkoutDraftRow>> allDrafts() =>
+      (db.select(db.workoutDrafts)
+            ..orderBy([(t) => OrderingTerm.desc(t.updatedAt)]))
+          .get();
+
+  /// Удаляет черновик вместе с его фото (уже привязанные к журналу не трогает).
+  Future<void> deleteDraft(String key) async {
+    await (db.delete(db.exercisePhotos)
+          ..where((t) => t.draftKey.equals(key)))
+        .go();
+    await (db.delete(db.workoutDrafts)..where((t) => t.key.equals(key))).go();
+  }
+
+  // ---- фото упражнений ----
+
+  Future<int> addPhoto({
+    String? draftKey,
+    int? workoutId,
+    required String exerciseId,
+    required Uint8List bytes,
+  }) =>
+      db.into(db.exercisePhotos).insert(ExercisePhotosCompanion.insert(
+            draftKey: Value(draftKey),
+            workoutId: Value(workoutId),
+            exerciseId: exerciseId,
+            bytes: bytes,
+            createdAt: DateTime.now(),
+          ));
+
+  Future<List<ExercisePhotoRow>> photosForDraft(String draftKey) =>
+      (db.select(db.exercisePhotos)
+            ..where((t) => t.draftKey.equals(draftKey))
+            ..orderBy([(t) => OrderingTerm.asc(t.id)]))
+          .get();
+
+  Future<List<ExercisePhotoRow>> photosForWorkout(int workoutId) =>
+      (db.select(db.exercisePhotos)
+            ..where((t) => t.workoutId.equals(workoutId))
+            ..orderBy([(t) => OrderingTerm.asc(t.id)]))
+          .get();
+
+  Future<void> deletePhoto(int id) =>
+      (db.delete(db.exercisePhotos)..where((t) => t.id.equals(id))).go();
+
+  /// Переносит фото черновика в запись журнала при завершении тренировки.
+  Future<void> attachPhotosToWorkout(String draftKey, int workoutId) =>
+      (db.update(db.exercisePhotos)
+            ..where((t) => t.draftKey.equals(draftKey)))
+          .write(ExercisePhotosCompanion(
+        workoutId: Value(workoutId),
+        draftKey: const Value(null),
+      ));
 
   /// Снимает планы, совпавшие с выполненной тренировкой (день календарный).
   Future<List<int>> deletePlansFor(

@@ -73,8 +73,19 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    // сегодня вторник: Пн текущей недели уже прошёл → 3 плана из 4
-    expect(await repo.allPlans(), hasLength(3));
+    // прошедшие моменты не планируются: считаем ожидание от текущей даты
+    int expectedPlans(Program program) {
+      final now = DateTime.now();
+      return scheduleDates(program, now).where((e) {
+        final day = program.days[e.$2];
+        final when = DateTime(e.$3.year, e.$3.month, e.$3.day,
+            day.hour ?? 18, day.minute ?? 0);
+        return !when.isBefore(now);
+      }).length;
+    }
+
+    final expected = expectedPlans(_program());
+    expect(await repo.allPlans(), hasLength(expected));
 
     // повторное заполнение с заменой не плодит дубли
     await tester.tap(find.byTooltip('Заполнить календарь по датам'));
@@ -83,7 +94,7 @@ void main() {
     await tester.tap(find.text('Заполнить'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(await repo.allPlans(), hasLength(3));
+    expect(await repo.allPlans(), hasLength(expected));
   });
 
   testWidgets('создание из пресета сразу раскладывает цикл в календарь',
@@ -106,7 +117,14 @@ void main() {
     expect(programs.length, 1);
     expect(programs.single.days.first.weekday, 1);
     expect(programs.single.days.last.weekday, 5);
-    // 13 недель × 2 дня минус прошедший понедельник первой недели
-    expect(await repo.allPlans(), hasLength(25));
+    // 13 недель × 2 дня минус уже прошедшие моменты текущей недели
+    final now = DateTime.now();
+    final expected = scheduleDates(programs.single, now).where((e) {
+      final day = programs.single.days[e.$2];
+      final when = DateTime(e.$3.year, e.$3.month, e.$3.day,
+          day.hour ?? 18, day.minute ?? 0);
+      return !when.isBefore(now);
+    }).length;
+    expect(await repo.allPlans(), hasLength(expected));
   });
 }

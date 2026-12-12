@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,6 +7,7 @@ import '../core/matrix.dart';
 import '../core/program.dart';
 import '../core/serialization.dart';
 import '../data/calendar_fill.dart';
+import '../data/database.dart';
 import '../data/excel_export.dart';
 import '../data/file_save.dart';
 import '../data/repository.dart';
@@ -52,12 +55,50 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
   }
 
   ProgramMeta? _meta;
+  WorkoutDraftRow? _draft;
 
   Future<void> _loadMeta() async {
-    final meta =
-        await ref.read(repositoryProvider).programMeta(_program.id);
+    final repo = ref.read(repositoryProvider);
+    final meta = await repo.programMeta(_program.id);
+    final draft = await repo.draftByKey(_program.id);
     if (!mounted) return;
-    setState(() => _meta = meta);
+    setState(() {
+      _meta = meta;
+      _draft = draft;
+    });
+  }
+
+  Future<void> _continueDraft() async {
+    final draft = _draft;
+    if (draft == null) return;
+    (int, int)? solo;
+    try {
+      final j = jsonDecode(draft.stateJson) as Map<String, dynamic>;
+      final s = j['solo'] as List<dynamic>?;
+      if (s != null) {
+        solo = ((s[0] as num).toInt(), (s[1] as num).toInt());
+      }
+    } catch (_) {}
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => WorkoutScreen(
+        program: _program,
+        initialWeek: draft.week,
+        initialDayIndex: draft.dayIndex,
+        solo: solo,
+        date: draft.date,
+        resume: true,
+      ),
+    ));
+    await _reloadProgram();
+  }
+
+  /// После тренировки/соло программа могла измениться (неделя упражнения).
+  Future<void> _reloadProgram() async {
+    final updated =
+        await ref.read(repositoryProvider).program(_program.id);
+    if (!mounted || updated == null) return;
+    setState(() => _program = updated);
+    await _loadMeta();
   }
 
   Future<void> _archive() async {
@@ -348,10 +389,11 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
         .setting('currentWeek:${_program.id}');
     final week = int.tryParse(saved ?? '') ?? 1;
     if (!mounted) return;
-    Navigator.of(context).push(MaterialPageRoute(
+    await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => WorkoutScreen(
           program: _program, initialWeek: week, solo: (d, s)),
     ));
+    await _reloadProgram();
   }
 
   Future<void> _openWorkout() async {
@@ -360,9 +402,10 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
         .setting('currentWeek:${_program.id}');
     final week = int.tryParse(saved ?? '') ?? 1;
     if (!mounted) return;
-    Navigator.of(context).push(MaterialPageRoute(
+    await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => WorkoutScreen(program: _program, initialWeek: week),
     ));
+    await _reloadProgram();
   }
 
   Future<void> _save() async {
@@ -511,6 +554,7 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
           title: Text(slot.exercise.name),
           subtitle: Text(
             '${slot.scheme.sets}×${slot.scheme.reps}'
+            '${slot.weekOffset != 0 ? ' • сдвиг недели ${slot.weekOffset > 0 ? '+' : ''}${slot.weekOffset}' : ''}'
             '${slot.note != null ? ' • ${slot.note}' : ''}',
           ),
         ),
@@ -549,6 +593,13 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
                   ),
               ],
             ),
+            if (slot.weekOffset != 0)
+              Text(
+                'Сдвиг недели ${slot.weekOffset > 0 ? '+' : ''}'
+                '${slot.weekOffset} (неделя упражнения = неделя программы '
+                '${slot.weekOffset > 0 ? '+' : '−'} ${slot.weekOffset.abs()})',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             if (slot.note != null)
               Text(slot.note!, style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 8),
@@ -633,6 +684,20 @@ class _ProgramScreenState extends ConsumerState<ProgramScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (_draft != null)
+            Card(
+              color: Theme.of(context).colorScheme.secondaryContainer,
+              child: ListTile(
+                leading: const Icon(Icons.play_circle_outline),
+                title: const Text('Незавершённая тренировка'),
+                subtitle: Text(
+                    'Неделя ${_draft!.week} • день ${_draft!.dayIndex + 1}'),
+                trailing: FilledButton(
+                  onPressed: _continueDraft,
+                  child: const Text('Продолжить'),
+                ),
+              ),
+            ),
           if (_meta?.startedAt != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),

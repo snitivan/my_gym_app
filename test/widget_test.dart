@@ -42,7 +42,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    await tester.enterText(find.widgetWithText(TextField, 'Жим лёжа'), '85');
+    // поле якоря может быть ниже видимой области (кнопка настройки дней)
+    final anchorField = find.widgetWithText(TextField, 'Жим лёжа');
+    await tester.scrollUntilVisible(anchorField, 100,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pump();
+    await tester.enterText(anchorField, '85');
     await tester.tap(find.text('Создать программу'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
