@@ -113,7 +113,8 @@ void main() {
       final program = _withAnchors(StagePresets.stage2, {'squat': 100});
       final week = resolveWeek(program, 5);
       expect(week[0][0].weights, [83, 92, 100, 100, 100]);
-      expect(week[2][0].weights, [62.25, 69, 75, 75, 75]);
+      // 62.25 округляется под кратность зала 1 кг
+      expect(week[2][0].weights, [62, 69, 75, 75, 75]);
     });
 
     test('правка ячейки процентного слота важнее процента', () {
@@ -137,7 +138,7 @@ void main() {
         ],
       );
       final week = resolveWeek(program, 5);
-      expect(week[2][0].weights, [62.25, 69, 80, 80, 80]);
+      expect(week[2][0].weights, [62, 69, 80, 80, 80]);
     });
 
     test('икры/пресс/вис — без расчётных весов', () {

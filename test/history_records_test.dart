@@ -12,6 +12,7 @@ import 'package:my_gym_app/ui/providers.dart';
 void main() {
   testWidgets('история, рекорды и удаление программы', (tester) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
+    await GymRepository(db).setSetting('weightIncrement', '1');
     addTearDown(db.close);
     final repo = GymRepository(db);
     final program = Program(

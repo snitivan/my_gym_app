@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/matrix.dart';
 import '../data/repository.dart';
 import '../data/rest_notification.dart';
 import 'calendar_screen.dart';
@@ -36,9 +37,71 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     await syncPlanNotifications(repo);
     await _cleanStaleRestNotification(repo);
     if (!mounted) return;
+    await _ensureWeightIncrement(repo);
+    if (!mounted) return;
     await _checkDraft();
     if (!mounted) return;
     await _checkMissed();
+  }
+
+  /// Первый запуск: опрос о минимальном шаге веса в зале. Выбор сохраняется
+  /// и позже меняется в настройках; расчётные веса округляются под него.
+  Future<void> _ensureWeightIncrement(GymRepository repo) async {
+    final saved = double.tryParse(await repo.setting('weightIncrement') ?? '');
+    if (saved != null) {
+      defaultWeightIncrement = kWeightIncrements.contains(saved) ? saved : 1;
+      return;
+    }
+    if (!mounted) return;
+    var chosen = 1.0;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Минимальный шаг веса в вашем зале'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Какой минимальный шаг веса вам доступен на штанге? '
+                'Расчётные веса (матрица программ и пирамида замера 1RM) '
+                'будут округляться под него. Изменить можно позже '
+                'в настройках.',
+              ),
+              const SizedBox(height: 8),
+              DropdownButton<double>(
+                value: chosen,
+                isExpanded: true,
+                items: const [
+                  DropdownMenuItem(
+                      value: 0.5,
+                      child: Text('0.5 кг (по 0.25 с каждой стороны)')),
+                  DropdownMenuItem(
+                      value: 1,
+                      child: Text('1 кг (по 0.5 с каждой стороны)')),
+                  DropdownMenuItem(
+                      value: 2, child: Text('2 кг (по 1 кг с каждой стороны)')),
+                  DropdownMenuItem(
+                      value: 2.5,
+                      child: Text(
+                          '2.5 кг — стандарт (по 1.25 с каждой стороны)')),
+                ],
+                onChanged: (v) => setDialogState(() => chosen = v ?? chosen),
+              ),
+            ],
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Сохранить'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await repo.setSetting('weightIncrement', '$chosen');
+    defaultWeightIncrement = chosen;
   }
 
   /// Уведомление об отдыхе не должно переживать сброшенный черновик.

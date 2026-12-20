@@ -15,6 +15,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final db = AppDatabase.forTesting(NativeDatabase.memory());
+    await GymRepository(db).setSetting('weightIncrement', '1');
     addTearDown(db.close);
     final repo = GymRepository(db);
     await tester.pumpWidget(ProviderScope(

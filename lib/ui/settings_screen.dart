@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/matrix.dart';
 import '../data/backup.dart';
 import '../data/fetch_text.dart';
 import '../data/file_pick.dart';
@@ -25,6 +26,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _restWarmupController = TextEditingController();
   final _restWorkController = TextEditingController();
   String _shiftMode = 'all';
+  double _weightIncrement = 1;
   bool? _notificationsEnabled;
   bool? _exactAlarms;
 
@@ -51,6 +53,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _restWarmupController.text = await repo.setting('restWarmup') ?? '180';
     _restWorkController.text = await repo.setting('restWork') ?? '300';
     _shiftMode = await repo.setting('earlyShiftMode') ?? 'all';
+    final inc =
+        double.tryParse(await repo.setting('weightIncrement') ?? '') ?? 1;
+    _weightIncrement = kWeightIncrements.contains(inc) ? inc : 1;
     if (mounted) setState(() {});
   }
 
@@ -313,6 +318,58 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     'рабочих сетов. Таймер продолжает идти при блокировке '
                     'экрана и в свёрнутом приложении; при возврате время '
                     'синхронизируется.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Кратность весов',
+                      style: Theme.of(context).textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  DropdownButton<double>(
+                    value: _weightIncrement,
+                    isExpanded: true,
+                    items: const [
+                      DropdownMenuItem(
+                          value: 0.5,
+                          child: Text('0.5 кг (по 0.25 с каждой стороны)')),
+                      DropdownMenuItem(
+                          value: 1,
+                          child: Text('1 кг (по 0.5 с каждой стороны)')),
+                      DropdownMenuItem(
+                          value: 2,
+                          child: Text('2 кг (по 1 кг с каждой стороны)')),
+                      DropdownMenuItem(
+                          value: 2.5,
+                          child: Text(
+                              '2.5 кг — стандарт (по 1.25 с каждой стороны)')),
+                    ],
+                    onChanged: (v) async {
+                      if (v == null) return;
+                      setState(() => _weightIncrement = v);
+                      defaultWeightIncrement = v;
+                      await ref
+                          .read(repositoryProvider)
+                          .setSetting('weightIncrement', '$v');
+                      ref.invalidate(programsProvider);
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                            content: Text('Кратность весов сохранена')),
+                      );
+                    },
+                  ),
+                  Text(
+                    'Минимальный шаг блинов в вашем зале. Расчётные веса '
+                    'матрицы и пирамида замера 1RM округляются под него; '
+                    'фактические веса вы записываете как есть.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],

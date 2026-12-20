@@ -57,6 +57,7 @@ void main() {
 
   Future<void> pumpApp(WidgetTester tester) async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
+    await GymRepository(db).setSetting('weightIncrement', '1');
     addTearDown(db.close);
     repo = GymRepository(db);
     await pumpWithDb(tester);
@@ -65,6 +66,7 @@ void main() {
   Future<void> pumpWorkout(WidgetTester tester,
       {int week = 5, (int, int)? solo}) async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
+    await GymRepository(db).setSetting('weightIncrement', '1');
     addTearDown(db.close);
     repo = GymRepository(db);
     tester.view.physicalSize = const Size(800, 2200);
@@ -187,6 +189,7 @@ void main() {
 
   testWidgets('история: удаление тренировки и очистка', (tester) async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
+    await GymRepository(db).setSetting('weightIncrement', '1');
     addTearDown(db.close);
     repo = GymRepository(db);
     for (var i = 0; i < 2; i++) {
@@ -228,6 +231,7 @@ void main() {
 
   testWidgets('история: редактирование повторов сета', (tester) async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
+    await GymRepository(db).setSetting('weightIncrement', '1');
     addTearDown(db.close);
     repo = GymRepository(db);
     await repo.logWorkout(

@@ -19,6 +19,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final db = AppDatabase.forTesting(NativeDatabase.memory());
+    await GymRepository(db).setSetting('weightIncrement', '1');
     addTearDown(db.close);
     final repo = GymRepository(db);
     await repo.saveProgram(const Program(
@@ -74,6 +75,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final db = AppDatabase.forTesting(NativeDatabase.memory());
+    await GymRepository(db).setSetting('weightIncrement', '1');
     addTearDown(db.close);
     await tester.pumpWidget(ProviderScope(
       overrides: [databaseProvider.overrideWithValue(db)],
@@ -99,6 +101,7 @@ void main() {
 
   test('fetchText + importBackupJson с локального HTTP-сервера', () async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
+    await GymRepository(db).setSetting('weightIncrement', '1');
     addTearDown(db.close);
     final json = File('backup_2026_extra.json').readAsStringSync();
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

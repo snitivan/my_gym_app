@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/matrix.dart';
 import '../core/presets.dart';
 import '../core/program.dart';
 import '../core/records.dart';
@@ -10,8 +11,11 @@ import 'providers.dart';
 import 'workout_detail.dart';
 import 'workout_screen.dart';
 
-String _fmt(double v) =>
-    v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+String _fmt(double v) {
+  if (v == v.roundToDouble()) return v.toStringAsFixed(0);
+  final s = v.toStringAsFixed(2);
+  return s.endsWith('0') ? s.substring(0, s.length - 1) : s;
+}
 
 class _StepEdit {
   _StepEdit(this.step, this.weight);
@@ -90,6 +94,8 @@ class _TestWorkoutScreenState extends ConsumerState<TestWorkoutScreen> {
     }
     if (!mounted) return;
     if (suggestion != null) {
+      // цель тоже должна набираться блинами: округляем под кратность зала
+      suggestion = roundToIncrement(suggestion, _exercise.effectiveIncrement);
       _targetController.text = _fmt(suggestion);
     }
     _regenerateSteps();
@@ -105,7 +111,7 @@ class _TestWorkoutScreenState extends ConsumerState<TestWorkoutScreen> {
       return;
     }
     final plan =
-        testWorkoutPlan(target, increment: _exercise.increment);
+        testWorkoutPlan(target, increment: _exercise.effectiveIncrement);
     setState(() {
       _steps = [
         for (final step in plan)
@@ -339,6 +345,8 @@ class _TestWorkoutScreenState extends ConsumerState<TestWorkoutScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // смена кратности в настройках пересчитывает пирамиду без перезахода
+    ref.listen(programsProvider, (_, _) => _regenerateSteps());
     return Scaffold(
       appBar: AppBar(title: const Text('Тренировка с замером 1RM')),
       body: ListView(

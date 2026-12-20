@@ -23,6 +23,11 @@ class Exercise {
 
   /// Шаг округления расчётных весов под доступные блины (0 — точно).
   final double increment;
+
+  /// Шаг округа с учётом кратности зала: своё значение упражнения,
+  /// иначе общая настройка кратности.
+  double get effectiveIncrement =>
+      increment > 0 ? increment : defaultWeightIncrement;
 }
 
 class SetScheme {
@@ -106,7 +111,7 @@ class ExerciseSlot {
   WeightMatrix get matrix => WeightMatrix(
         anchor: anchor ?? 0,
         overrides: overrides,
-        increment: exercise.increment,
+        increment: exercise.effectiveIncrement,
       );
 }
 
@@ -228,14 +233,15 @@ List<List<SlotPrescription>> resolveWeek(Program program, int programWeek) {
         for (final w in refWeights)
           w == null
               ? null
-              : roundToIncrement(w * ref.fraction, slot.exercise.increment),
+              : roundToIncrement(
+                  w * ref.fraction, slot.exercise.effectiveIncrement),
       ];
     } else if (slot.scheme.matrix && slot.anchor != null) {
       base = [
         for (var i = 0; i < slot.scheme.sets; i++)
           roundToIncrement(
             slot.anchor! + matrixOffset(week, columnForSet(i)),
-            slot.exercise.increment,
+            slot.exercise.effectiveIncrement,
           ),
       ];
     } else if (slot.plannedSets != null) {

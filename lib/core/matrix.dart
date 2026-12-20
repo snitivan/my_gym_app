@@ -45,12 +45,21 @@ int matrixOffset(int week, MatrixColumn column) {
   };
 }
 
-/// Округление до шага блинов (0.5 / 1.25 / 2.5 кг). Шаг <= 0 — без округления.
+/// Округление до шага блинов (0.5 / 1 / 2 / 2.5 кг). Шаг <= 0 — без округления.
 double roundToIncrement(double weight, double increment) {
   if (increment <= 0) return weight;
   final rounded = (weight / increment).roundToDouble() * increment;
   return double.parse(rounded.toStringAsFixed(4));
 }
+
+/// Допустимые кратности зала: минимальный шаг — всегда пара блинов
+/// (по одному с каждой стороны): 0.5 = 2×0.25, 1 = 2×0.5, 2 = 2×1, 2.5 = 2×1.25.
+const List<double> kWeightIncrements = [0.5, 1, 2, 2.5];
+
+/// Кратность весов зала (кг): минимальный шаг блинов. Задаётся при первом
+/// запуске и в настройках, по умолчанию 1 кг. Упражнение со своим ненулевым
+/// increment перекрывает это значение.
+double defaultWeightIncrement = 1;
 
 /// Точечные правки ячеек поверх расчёта: (неделя, колонка) -> вес.
 typedef MatrixOverrides = Map<(int, MatrixColumn), double>;

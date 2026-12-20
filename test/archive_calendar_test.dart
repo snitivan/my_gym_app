@@ -31,6 +31,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final db = AppDatabase.forTesting(NativeDatabase.memory());
+    await GymRepository(db).setSetting('weightIncrement', '1');
     addTearDown(db.close);
     final repo = GymRepository(db);
     await repo.saveProgram(_program(weeks: 1));
@@ -69,6 +70,7 @@ void main() {
 
   testWidgets('из архива создаётся новый цикл', (tester) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
+    await GymRepository(db).setSetting('weightIncrement', '1');
     addTearDown(db.close);
     final repo = GymRepository(db);
     await repo.saveProgram(_program());
@@ -106,6 +108,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final db = AppDatabase.forTesting(NativeDatabase.memory());
+    await GymRepository(db).setSetting('weightIncrement', '1');
     addTearDown(db.close);
     final repo = GymRepository(db);
     await repo.saveProgram(_program());

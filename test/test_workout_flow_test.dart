@@ -14,6 +14,13 @@ void main() {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);
     final repo = GymRepository(db);
+    // замер 110×4 → расчётный 1RM 124.67; цель должна округлиться до 125
+    await repo.addMaxTest(
+      exerciseId: 'bench',
+      weight: 110,
+      reps: 4,
+      date: DateTime(2026, 12, 13),
+    );
     tester.view.physicalSize = const Size(1000, 3000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -28,11 +35,13 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    // цель 1RM для жима (упражнение по умолчанию — жим лёжа)
-    await tester.enterText(
-        find.widgetWithText(TextField, 'Цель 1RM, кг'), '125');
-    await tester.pump();
+    // цель 1RM подставилась из замера и округлилась под кратность (1 кг)
+    final targetField =
+        tester.widget<TextField>(find.widgetWithText(TextField, 'Цель 1RM, кг'));
+    expect(targetField.controller!.text, '125');
     expect(find.textContaining('Попытка 2 • 1 повт.'), findsOneWidget);
+    // 55% от 125 = 68.75 → 69 при кратности 1 кг
+    expect(find.widgetWithText(TextField, '69'), findsOneWidget);
     expect(find.textContaining('Разогрев'), findsNothing);
 
     await tester.tap(find.text('Начать тренировку'));
@@ -78,8 +87,9 @@ void main() {
     expect(rows.single.bodyWeight, 90);
     expect(rows.single.workoutId, isNotNull);
     final tests = await repo.maxTests(exerciseId: 'bench');
-    expect(tests.single.weight, 125);
-    expect(tests.single.reps, 1);
+    expect(tests.length, 2);
+    expect(tests.first.weight, 125);
+    expect(tests.first.reps, 1);
     expect(await repo.workouts(), hasLength(1));
 
     // тап по записи открывает детали тренировки из общей истории

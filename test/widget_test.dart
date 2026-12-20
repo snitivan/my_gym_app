@@ -3,12 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_gym_app/data/database.dart';
+import 'package:my_gym_app/data/repository.dart';
 import 'package:my_gym_app/main.dart';
 import 'package:my_gym_app/ui/providers.dart';
 
 void main() {
   Future<void> pumpApp(WidgetTester tester) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
+    await GymRepository(db).setSetting('weightIncrement', '1');
     addTearDown(db.close);
     await tester.pumpWidget(ProviderScope(
       overrides: [databaseProvider.overrideWithValue(db)],

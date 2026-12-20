@@ -27,6 +27,7 @@ void main() {
   testWidgets('уникальная тренировка участвует в рекордах с источником',
       (tester) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
+    await GymRepository(db).setSetting('weightIncrement', '1');
     addTearDown(db.close);
     final repo = GymRepository(db);
     await repo.saveProgram(_program('main', 'Основная'));
@@ -73,6 +74,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final db = AppDatabase.forTesting(NativeDatabase.memory());
+    await GymRepository(db).setSetting('weightIncrement', '1');
     addTearDown(db.close);
     final repo = GymRepository(db);
     await repo.saveProgram(_program('main', 'Основная'));
