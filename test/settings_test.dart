@@ -46,7 +46,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    await tester.tap(find.text('Настройки'));
+    await tester.tap(find.byIcon(Icons.settings));
     await tester.pump();
     await tester.tap(find.text('Восстановить из JSON-текста'));
     await tester.pump();
@@ -84,7 +84,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    await tester.tap(find.text('Настройки'));
+    await tester.tap(find.byIcon(Icons.settings));
     await tester.pump();
     await tester.tap(find.text('Восстановить из ссылки (LAN)'));
     await tester.pump();

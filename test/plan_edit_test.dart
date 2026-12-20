@@ -55,7 +55,7 @@ void main() {
     ));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    await tester.tap(find.text('Календарь'));
+    await tester.tap(find.byIcon(Icons.calendar_month));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 

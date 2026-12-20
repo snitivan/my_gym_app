@@ -204,7 +204,7 @@ void main() {
       );
     }
     await pumpWithDb(tester);
-    await tester.tap(find.text('История'));
+    await tester.tap(find.byIcon(Icons.history));
     await tester.pump();
     expect(find.text('06.12.2026'), findsOneWidget);
     expect(find.text('07.12.2026'), findsOneWidget);
@@ -244,7 +244,7 @@ void main() {
       ],
     );
     await pumpWithDb(tester);
-    await tester.tap(find.text('История'));
+    await tester.tap(find.byIcon(Icons.history));
     await tester.pump();
     await tester.tap(find.byType(PopupMenuButton<String>).first);
     await tester.pump();
@@ -263,7 +263,7 @@ void main() {
 
   testWidgets('1RM: калькулятор и запись замера', (tester) async {
     await pumpApp(tester);
-    await tester.tap(find.text('Рекорды'));
+    await tester.tap(find.byIcon(Icons.emoji_events));
     await tester.pump();
     await tester.tap(find.byTooltip('Калькулятор и замеры'));
     await tester.pump();

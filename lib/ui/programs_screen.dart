@@ -61,7 +61,7 @@ class ProgramsScreen extends ConsumerWidget {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: FloatingActionButton(
         onPressed: () => Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => ProgramEditorScreen(
             program: Program(
@@ -75,8 +75,8 @@ class ProgramsScreen extends ConsumerWidget {
             ),
           ),
         )),
-        icon: const Icon(Icons.add),
-        label: const Text('Пустая программа'),
+        tooltip: 'Пустая программа',
+        child: const Icon(Icons.add),
       ),
       body: programs.when(
         loading: () => const Center(child: CircularProgressIndicator()),

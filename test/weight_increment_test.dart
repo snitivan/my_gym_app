@@ -68,7 +68,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    await tester.tap(find.text('Настройки'));
+    await tester.tap(find.byIcon(Icons.settings));
     await tester.pumpAndSettle();
     expect(find.text('Кратность весов'), findsOneWidget);
     await tester.tap(find.text('1 кг (по 0.5 с каждой стороны)'));
@@ -104,7 +104,7 @@ void main() {
     expect(find.text('Минимальный шаг веса в вашем зале'), findsNothing);
     expect(defaultWeightIncrement, 1);
 
-    await tester.tap(find.text('Настройки'));
+    await tester.tap(find.byIcon(Icons.settings));
     await tester.pumpAndSettle();
     expect(
         find.text('1 кг (по 0.5 с каждой стороны)'), findsOneWidget);

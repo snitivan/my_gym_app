@@ -78,7 +78,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    await tester.tap(find.text('Инструкция'));
+    await tester.tap(find.byIcon(Icons.menu_book));
     await tester.pumpAndSettle();
     expect(find.text('Инструкция замера 1RM'), findsOneWidget);
     expect(find.textContaining('Укажите цель 1RM'), findsOneWidget);
@@ -134,7 +134,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    await tester.tap(find.text('Инструкция'));
+    await tester.tap(find.byIcon(Icons.menu_book));
     await tester.pumpAndSettle();
     // цель подставилась из истории: 100×5 → 116.67 → 117 при кратности 1
     final targetField = tester.widget<TextField>(

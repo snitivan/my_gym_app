@@ -56,7 +56,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     // История: список и детали тренировки
-    await tester.tap(find.text('История'));
+    await tester.tap(find.byIcon(Icons.history));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('06.12.2026'), findsOneWidget);
@@ -68,7 +68,7 @@ void main() {
     await tester.pump();
 
     // Рекорды: страница личных рекордов, затем калькулятор и график
-    await tester.tap(find.text('Рекорды'));
+    await tester.tap(find.byIcon(Icons.emoji_events));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.textContaining('Макс вес: 85 кг'), findsOneWidget);
