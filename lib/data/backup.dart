@@ -88,6 +88,7 @@ Future<String> exportBackupJson(AppDatabase db) async {
           'bodyWeight': r.bodyWeight,
           'note': r.note,
           'workoutId': r.workoutId,
+          'mode': r.mode,
         },
     ],
     'settings': [
@@ -183,6 +184,7 @@ Future<void> importBackupJson(AppDatabase db, String json) async {
             bodyWeight: Value(real(r['bodyWeight'])),
             note: Value(r['note'] as String? ?? ''),
             workoutId: Value(integer(r['workoutId'])),
+            mode: Value(r['mode'] as String? ?? '1rm'),
           ));
     }
     for (final r in rows('settings')) {

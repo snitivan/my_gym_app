@@ -101,6 +101,9 @@ class TestWorkouts extends Table {
   RealColumn get bodyWeight => real().nullable()();
   TextColumn get note => text().withDefault(const Constant(''))();
   IntColumn get workoutId => integer().nullable().references(Workouts, #id)();
+
+  /// Тип замера: '1rm' или '5rm' (якорь матрицы для старта цикла).
+  TextColumn get mode => text().withDefault(const Constant('1rm'))();
 }
 
 @DataClassName('SettingRow')
@@ -182,7 +185,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -213,6 +216,10 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 7) {
             await m.createTable(testWorkouts);
+          }
+          // из v6 таблица создаётся сразу с mode; колонка нужна только v7→v8
+          if (from == 7) {
+            await m.addColumn(testWorkouts, testWorkouts.mode);
           }
         },
       );

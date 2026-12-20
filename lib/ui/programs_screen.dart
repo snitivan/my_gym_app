@@ -6,6 +6,7 @@ import '../core/program.dart';
 import '../data/rest_notification.dart';
 import 'anchor_setup_screen.dart';
 import 'archive_screen.dart';
+import 'five_rm_screen.dart';
 import 'program_editor_screen.dart';
 import 'program_screen.dart';
 import 'providers.dart';
@@ -109,6 +110,19 @@ class ProgramsScreen extends ConsumerWidget {
                 )),
               ),
             ),
+            if (list.isEmpty)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.flag_outlined),
+                  title: const Text('Замер 5RM для старта цикла'),
+                  subtitle: const Text(
+                      'Нет истории: сессия из упражнений этапа (дни 1 и 2 '
+                      'можно комбинировать), поиск рабочего веса 3×5 с нуля'),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => FiveRmScreen(date: DateTime.now()),
+                  )),
+                ),
+              ),
             const SizedBox(height: 16),
             if (list.isNotEmpty) ...[
               Text('Мои программы',

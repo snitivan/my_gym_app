@@ -566,8 +566,8 @@ class _TestWorkoutScreenState extends ConsumerState<TestWorkoutScreen> {
                     '${_exerciseName(row.exerciseId)}'),
                 subtitle: Text(
                   'Результат: ${_fmt(row.resultWeight)} кг × ${row.resultReps}'
-                  ' • 1RM (Эпли): '
-                  '${_fmt(epley1Rm(row.resultWeight, row.resultReps))} кг'
+                  '${row.mode == '5rm' ? ' • 5RM (якорь матрицы)' : ' • 1RM (Эпли): '
+                      '${_fmt(epley1Rm(row.resultWeight, row.resultReps))} кг'}'
                   '${row.bodyWeight == null ? '' : ' • вес тела '
                       '${_fmt(row.bodyWeight!)} кг'}'
                   '${row.note.isEmpty ? '' : ' • ${row.note}'}',

@@ -37,6 +37,32 @@ void main() {
     expect(attempts[0].restAfterSeconds, 270);
   });
 
+  test('лестница 5RM: компактная, попытки по 5 повторений', () {
+    final steps = testWorkoutPlan(100, increment: 2.5, kind: TestKind.rm5);
+    // гриф ×5 ×2 + 60%×5 + 80%×3 + 3 попытки ×5
+    expect(steps.length, 7);
+    expect(steps[0].reps, 5);
+    expect(steps[2].weight, 60);
+    expect(steps[2].reps, 5);
+    expect(steps[3].weight, 80);
+    expect(steps[3].reps, 3);
+    final attempts = steps.where((s) => !s.warmup).toList();
+    expect([for (final s in attempts) s.weight], [95, 100, 105]);
+    expect([for (final s in attempts) s.reps], [5, 5, 5]);
+    expect(attempts[1].label, 'Попытка 2 = 5RM');
+    expect(attempts[2].optional, isTrue);
+  });
+
+  test('поиск 5RM с нуля: гриф и ступени +4 шага блинов, все ×5', () {
+    final steps = testWorkoutSearch(increment: 2.5);
+    expect([for (final s in steps) s.weight], [20, 30, 40, 50, 60]);
+    expect([for (final s in steps) s.reps], [5, 5, 5, 5, 5]);
+    expect(steps.every((s) => !s.warmup), isTrue);
+    expect(steps.first.restAfterSeconds, 120);
+    final inc1 = testWorkoutSearch(increment: 1);
+    expect([for (final s in inc1) s.weight], [20, 24, 28, 32, 36]);
+  });
+
   test('пирамида: низкая цель не даёт ступеней ниже грифа, попытки растут',
       () {
     final steps = testWorkoutPlan(30, increment: 2.5);
@@ -135,6 +161,14 @@ void main() {
       note: 'после недели отдыха',
       workoutId: workoutId,
     );
+    await repo1.addTestWorkout(
+      date: DateTime(2026, 12, 21),
+      exerciseId: 'bench',
+      resultWeight: 60,
+      resultReps: 5,
+      workoutId: workoutId,
+      mode: '5rm',
+    );
 
     final json = await exportBackupJson(db1);
     final db2 = AppDatabase.forTesting(NativeDatabase.memory());
@@ -142,18 +176,23 @@ void main() {
     final repo2 = GymRepository(db2);
 
     final rows = await repo2.testWorkouts();
-    expect(rows.single.resultWeight, 125);
-    expect(rows.single.resultReps, 1);
-    expect(rows.single.target1Rm, 125);
-    expect(rows.single.bodyWeight, 90.5);
-    expect(rows.single.note, 'после недели отдыха');
-    expect(rows.single.workoutId, workoutId);
+    expect(rows.length, 2);
+    final rm1 = rows.firstWhere((r) => r.mode == '1rm');
+    expect(rm1.resultWeight, 125);
+    expect(rm1.resultReps, 1);
+    expect(rm1.target1Rm, 125);
+    expect(rm1.bodyWeight, 90.5);
+    expect(rm1.note, 'после недели отдыха');
+    expect(rm1.workoutId, workoutId);
+    final rm5 = rows.firstWhere((r) => r.mode == '5rm');
+    expect(rm5.resultWeight, 60);
+    expect(rm5.resultReps, 5);
 
     // удаление тренировки из истории оставляет запись журнала без ссылки
     await repo2.deleteWorkout(workoutId);
     final after = await repo2.testWorkouts();
-    expect(after.single.resultWeight, 125);
-    expect(after.single.workoutId, isNull);
+    expect(after.length, 2);
+    expect(after.every((r) => r.workoutId == null), isTrue);
 
     await db1.close();
     await db2.close();

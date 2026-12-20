@@ -324,6 +324,7 @@ class GymRepository {
     double? bodyWeight,
     String note = '',
     int? workoutId,
+    String mode = '1rm',
   }) =>
       db.into(db.testWorkouts).insert(TestWorkoutsCompanion.insert(
             date: date,
@@ -334,6 +335,7 @@ class GymRepository {
             bodyWeight: Value(bodyWeight),
             note: Value(note),
             workoutId: Value(workoutId),
+            mode: Value(mode),
           ));
 
   Future<List<TestWorkoutRow>> testWorkouts({String? exerciseId}) {

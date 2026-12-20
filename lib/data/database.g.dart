@@ -2753,6 +2753,16 @@ class $TestWorkoutsTable extends TestWorkouts
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _modeMeta = const VerificationMeta('mode');
+  @override
+  late final GeneratedColumn<String> mode = GeneratedColumn<String>(
+    'mode',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('1rm'),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -2764,6 +2774,7 @@ class $TestWorkoutsTable extends TestWorkouts
     bodyWeight,
     note,
     workoutId,
+    mode,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2839,6 +2850,12 @@ class $TestWorkoutsTable extends TestWorkouts
         workoutId.isAcceptableOrUnknown(data['workout_id']!, _workoutIdMeta),
       );
     }
+    if (data.containsKey('mode')) {
+      context.handle(
+        _modeMeta,
+        mode.isAcceptableOrUnknown(data['mode']!, _modeMeta),
+      );
+    }
     return context;
   }
 
@@ -2884,6 +2901,10 @@ class $TestWorkoutsTable extends TestWorkouts
         DriftSqlType.int,
         data['${effectivePrefix}workout_id'],
       ),
+      mode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}mode'],
+      )!,
     );
   }
 
@@ -2903,6 +2924,9 @@ class TestWorkoutRow extends DataClass implements Insertable<TestWorkoutRow> {
   final double? bodyWeight;
   final String note;
   final int? workoutId;
+
+  /// Тип замера: '1rm' или '5rm' (якорь матрицы для старта цикла).
+  final String mode;
   const TestWorkoutRow({
     required this.id,
     required this.date,
@@ -2913,6 +2937,7 @@ class TestWorkoutRow extends DataClass implements Insertable<TestWorkoutRow> {
     this.bodyWeight,
     required this.note,
     this.workoutId,
+    required this.mode,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2932,6 +2957,7 @@ class TestWorkoutRow extends DataClass implements Insertable<TestWorkoutRow> {
     if (!nullToAbsent || workoutId != null) {
       map['workout_id'] = Variable<int>(workoutId);
     }
+    map['mode'] = Variable<String>(mode);
     return map;
   }
 
@@ -2952,6 +2978,7 @@ class TestWorkoutRow extends DataClass implements Insertable<TestWorkoutRow> {
       workoutId: workoutId == null && nullToAbsent
           ? const Value.absent()
           : Value(workoutId),
+      mode: Value(mode),
     );
   }
 
@@ -2970,6 +2997,7 @@ class TestWorkoutRow extends DataClass implements Insertable<TestWorkoutRow> {
       bodyWeight: serializer.fromJson<double?>(json['bodyWeight']),
       note: serializer.fromJson<String>(json['note']),
       workoutId: serializer.fromJson<int?>(json['workoutId']),
+      mode: serializer.fromJson<String>(json['mode']),
     );
   }
   @override
@@ -2985,6 +3013,7 @@ class TestWorkoutRow extends DataClass implements Insertable<TestWorkoutRow> {
       'bodyWeight': serializer.toJson<double?>(bodyWeight),
       'note': serializer.toJson<String>(note),
       'workoutId': serializer.toJson<int?>(workoutId),
+      'mode': serializer.toJson<String>(mode),
     };
   }
 
@@ -2998,6 +3027,7 @@ class TestWorkoutRow extends DataClass implements Insertable<TestWorkoutRow> {
     Value<double?> bodyWeight = const Value.absent(),
     String? note,
     Value<int?> workoutId = const Value.absent(),
+    String? mode,
   }) => TestWorkoutRow(
     id: id ?? this.id,
     date: date ?? this.date,
@@ -3008,6 +3038,7 @@ class TestWorkoutRow extends DataClass implements Insertable<TestWorkoutRow> {
     bodyWeight: bodyWeight.present ? bodyWeight.value : this.bodyWeight,
     note: note ?? this.note,
     workoutId: workoutId.present ? workoutId.value : this.workoutId,
+    mode: mode ?? this.mode,
   );
   TestWorkoutRow copyWithCompanion(TestWorkoutsCompanion data) {
     return TestWorkoutRow(
@@ -3028,6 +3059,7 @@ class TestWorkoutRow extends DataClass implements Insertable<TestWorkoutRow> {
           : this.bodyWeight,
       note: data.note.present ? data.note.value : this.note,
       workoutId: data.workoutId.present ? data.workoutId.value : this.workoutId,
+      mode: data.mode.present ? data.mode.value : this.mode,
     );
   }
 
@@ -3042,7 +3074,8 @@ class TestWorkoutRow extends DataClass implements Insertable<TestWorkoutRow> {
           ..write('resultReps: $resultReps, ')
           ..write('bodyWeight: $bodyWeight, ')
           ..write('note: $note, ')
-          ..write('workoutId: $workoutId')
+          ..write('workoutId: $workoutId, ')
+          ..write('mode: $mode')
           ..write(')'))
         .toString();
   }
@@ -3058,6 +3091,7 @@ class TestWorkoutRow extends DataClass implements Insertable<TestWorkoutRow> {
     bodyWeight,
     note,
     workoutId,
+    mode,
   );
   @override
   bool operator ==(Object other) =>
@@ -3071,7 +3105,8 @@ class TestWorkoutRow extends DataClass implements Insertable<TestWorkoutRow> {
           other.resultReps == this.resultReps &&
           other.bodyWeight == this.bodyWeight &&
           other.note == this.note &&
-          other.workoutId == this.workoutId);
+          other.workoutId == this.workoutId &&
+          other.mode == this.mode);
 }
 
 class TestWorkoutsCompanion extends UpdateCompanion<TestWorkoutRow> {
@@ -3084,6 +3119,7 @@ class TestWorkoutsCompanion extends UpdateCompanion<TestWorkoutRow> {
   final Value<double?> bodyWeight;
   final Value<String> note;
   final Value<int?> workoutId;
+  final Value<String> mode;
   const TestWorkoutsCompanion({
     this.id = const Value.absent(),
     this.date = const Value.absent(),
@@ -3094,6 +3130,7 @@ class TestWorkoutsCompanion extends UpdateCompanion<TestWorkoutRow> {
     this.bodyWeight = const Value.absent(),
     this.note = const Value.absent(),
     this.workoutId = const Value.absent(),
+    this.mode = const Value.absent(),
   });
   TestWorkoutsCompanion.insert({
     this.id = const Value.absent(),
@@ -3105,6 +3142,7 @@ class TestWorkoutsCompanion extends UpdateCompanion<TestWorkoutRow> {
     this.bodyWeight = const Value.absent(),
     this.note = const Value.absent(),
     this.workoutId = const Value.absent(),
+    this.mode = const Value.absent(),
   }) : date = Value(date),
        exerciseId = Value(exerciseId),
        resultWeight = Value(resultWeight),
@@ -3119,6 +3157,7 @@ class TestWorkoutsCompanion extends UpdateCompanion<TestWorkoutRow> {
     Expression<double>? bodyWeight,
     Expression<String>? note,
     Expression<int>? workoutId,
+    Expression<String>? mode,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -3130,6 +3169,7 @@ class TestWorkoutsCompanion extends UpdateCompanion<TestWorkoutRow> {
       if (bodyWeight != null) 'body_weight': bodyWeight,
       if (note != null) 'note': note,
       if (workoutId != null) 'workout_id': workoutId,
+      if (mode != null) 'mode': mode,
     });
   }
 
@@ -3143,6 +3183,7 @@ class TestWorkoutsCompanion extends UpdateCompanion<TestWorkoutRow> {
     Value<double?>? bodyWeight,
     Value<String>? note,
     Value<int?>? workoutId,
+    Value<String>? mode,
   }) {
     return TestWorkoutsCompanion(
       id: id ?? this.id,
@@ -3154,6 +3195,7 @@ class TestWorkoutsCompanion extends UpdateCompanion<TestWorkoutRow> {
       bodyWeight: bodyWeight ?? this.bodyWeight,
       note: note ?? this.note,
       workoutId: workoutId ?? this.workoutId,
+      mode: mode ?? this.mode,
     );
   }
 
@@ -3187,6 +3229,9 @@ class TestWorkoutsCompanion extends UpdateCompanion<TestWorkoutRow> {
     if (workoutId.present) {
       map['workout_id'] = Variable<int>(workoutId.value);
     }
+    if (mode.present) {
+      map['mode'] = Variable<String>(mode.value);
+    }
     return map;
   }
 
@@ -3201,7 +3246,8 @@ class TestWorkoutsCompanion extends UpdateCompanion<TestWorkoutRow> {
           ..write('resultReps: $resultReps, ')
           ..write('bodyWeight: $bodyWeight, ')
           ..write('note: $note, ')
-          ..write('workoutId: $workoutId')
+          ..write('workoutId: $workoutId, ')
+          ..write('mode: $mode')
           ..write(')'))
         .toString();
   }
@@ -6108,6 +6154,7 @@ typedef $$TestWorkoutsTableCreateCompanionBuilder =
       Value<double?> bodyWeight,
       Value<String> note,
       Value<int?> workoutId,
+      Value<String> mode,
     });
 typedef $$TestWorkoutsTableUpdateCompanionBuilder =
     TestWorkoutsCompanion Function({
@@ -6120,6 +6167,7 @@ typedef $$TestWorkoutsTableUpdateCompanionBuilder =
       Value<double?> bodyWeight,
       Value<String> note,
       Value<int?> workoutId,
+      Value<String> mode,
     });
 
 class $$TestWorkoutsTableFilterComposer
@@ -6173,6 +6221,11 @@ class $$TestWorkoutsTableFilterComposer
 
   ColumnFilters<int> get workoutId => $composableBuilder(
     column: $table.workoutId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get mode => $composableBuilder(
+    column: $table.mode,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -6230,6 +6283,11 @@ class $$TestWorkoutsTableOrderingComposer
     column: $table.workoutId,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get mode => $composableBuilder(
+    column: $table.mode,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$TestWorkoutsTableAnnotationComposer
@@ -6275,6 +6333,9 @@ class $$TestWorkoutsTableAnnotationComposer
 
   GeneratedColumn<int> get workoutId =>
       $composableBuilder(column: $table.workoutId, builder: (column) => column);
+
+  GeneratedColumn<String> get mode =>
+      $composableBuilder(column: $table.mode, builder: (column) => column);
 }
 
 class $$TestWorkoutsTableTableManager
@@ -6317,6 +6378,7 @@ class $$TestWorkoutsTableTableManager
                 Value<double?> bodyWeight = const Value.absent(),
                 Value<String> note = const Value.absent(),
                 Value<int?> workoutId = const Value.absent(),
+                Value<String> mode = const Value.absent(),
               }) => TestWorkoutsCompanion(
                 id: id,
                 date: date,
@@ -6327,6 +6389,7 @@ class $$TestWorkoutsTableTableManager
                 bodyWeight: bodyWeight,
                 note: note,
                 workoutId: workoutId,
+                mode: mode,
               ),
           createCompanionCallback:
               ({
@@ -6339,6 +6402,7 @@ class $$TestWorkoutsTableTableManager
                 Value<double?> bodyWeight = const Value.absent(),
                 Value<String> note = const Value.absent(),
                 Value<int?> workoutId = const Value.absent(),
+                Value<String> mode = const Value.absent(),
               }) => TestWorkoutsCompanion.insert(
                 id: id,
                 date: date,
@@ -6349,6 +6413,7 @@ class $$TestWorkoutsTableTableManager
                 bodyWeight: bodyWeight,
                 note: note,
                 workoutId: workoutId,
+                mode: mode,
               ),
           withReferenceMapper: (p0) => p0
               .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
