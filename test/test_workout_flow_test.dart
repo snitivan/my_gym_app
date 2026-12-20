@@ -39,19 +39,19 @@ void main() {
     final targetField =
         tester.widget<TextField>(find.widgetWithText(TextField, 'Цель 1RM, кг'));
     expect(targetField.controller!.text, '125');
-    expect(find.textContaining('Попытка 2 • 1 повт.'), findsOneWidget);
-    // 55% от 125 = 68.75 → 69 при кратности 1 кг
-    expect(find.widgetWithText(TextField, '69'), findsOneWidget);
+    expect(find.textContaining('Попытка 2'), findsOneWidget);
+    // 48% от 125 = 60 — ступень лестницы при кратности 1 кг
+    expect(find.widgetWithText(TextField, '60'), findsOneWidget);
     expect(find.textContaining('Разогрев'), findsNothing);
 
     await tester.tap(find.text('Начать тренировку'));
     await tester.pumpAndSettle();
 
-    // тренировка: пирамида с индивидуальными весами и повторами
+    // тренировка: лестница с индивидуальными весами и повторами
     expect(find.textContaining('Разогрев 1 • 20 кг × 10'), findsOneWidget);
     expect(find.textContaining('Рабочий 1 • 120 кг × 1'), findsOneWidget);
     expect(find.textContaining('Рабочий 2 • 125 кг × 1'), findsOneWidget);
-    expect(find.textContaining('Рабочий 3 • 130 кг × 1'), findsOneWidget);
+    expect(find.textContaining('Рабочий 3 • 128 кг × 1'), findsOneWidget);
 
     for (final label in ['Рабочий 1 • 120 кг', 'Рабочий 2 • 125 кг']) {
       final finder = find.textContaining(label);

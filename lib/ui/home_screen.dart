@@ -12,6 +12,7 @@ import 'programs_screen.dart';
 import 'providers.dart';
 import 'records_screen.dart';
 import 'settings_screen.dart';
+import 'test_guide_screen.dart';
 import 'workout_detail.dart';
 import 'workout_screen.dart';
 
@@ -306,6 +307,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           CalendarScreen(),
           HistoryScreen(),
           RecordsScreen(),
+          TestGuideScreen(),
           SettingsScreen(),
         ],
       ),
@@ -319,6 +321,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           NavigationDestination(icon: Icon(Icons.history), label: 'История'),
           NavigationDestination(
               icon: Icon(Icons.emoji_events), label: 'Рекорды'),
+          NavigationDestination(
+              icon: Icon(Icons.menu_book), label: 'Инструкция'),
           NavigationDestination(icon: Icon(Icons.settings), label: 'Настройки'),
         ],
       ),

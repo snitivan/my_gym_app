@@ -23,6 +23,7 @@ class _SetItem {
     required this.kind,
     this.planned,
     this.plannedReps,
+    this.plannedRest,
     this.weight,
     this.reps,
     this.forced = false,
@@ -34,6 +35,9 @@ class _SetItem {
 
   /// Индивидуальный план повторений сета (пирамида замера); null — по схеме.
   final int? plannedReps;
+
+  /// Отдых после сета из лестницы замера; null — настройки таймера.
+  final int? plannedRest;
   double? weight;
   int? reps;
   bool forced;
@@ -151,6 +155,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
             kind: p.warmup ? _SetKind.warmup : _SetKind.work,
             planned: p.weight,
             plannedReps: p.reps,
+            plannedRest: p.restSeconds,
           ),
       ];
     }
@@ -196,6 +201,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
                   'kind': item.kind.name,
                   'planned': item.planned,
                   'plannedReps': item.plannedReps,
+                  'plannedRest': item.plannedRest,
                   'weight': item.weight,
                   'reps': item.reps,
                   'forced': item.forced,
@@ -253,6 +259,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
               kind: _SetKind.values.byName((raw as Map)['kind'] as String),
               planned: (raw['planned'] as num?)?.toDouble(),
               plannedReps: (raw['plannedReps'] as num?)?.toInt(),
+              plannedRest: (raw['plannedRest'] as num?)?.toInt(),
               weight: (raw['weight'] as num?)?.toDouble(),
               reps: (raw['reps'] as num?)?.toInt(),
               forced: raw['forced'] as bool? ?? false,
@@ -387,10 +394,10 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
     return true;
   }
 
-  void _startRest({required bool work}) {
-    final seconds = work ? _restWork : _restWarmup;
-    _restEndsAt = clock.now().add(Duration(seconds: seconds));
-    setState(() => _restSeconds = seconds);
+  void _startRest({required bool work, int? seconds}) {
+    final seconds0 = seconds ?? (work ? _restWork : _restWarmup);
+    _restEndsAt = clock.now().add(Duration(seconds: seconds0));
+    setState(() => _restSeconds = seconds0);
     _ensureTicker();
     scheduleRestEnd(_restEndsAt!);
     _saveDraft();
@@ -487,7 +494,8 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
           ..forced = forced
           ..logged = true;
       });
-      _startRest(work: item.kind == _SetKind.work);
+      _startRest(
+          work: item.kind == _SetKind.work, seconds: item.plannedRest);
       _saveDraft();
     }
   }

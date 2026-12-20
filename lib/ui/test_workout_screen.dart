@@ -8,6 +8,7 @@ import '../core/records.dart';
 import '../core/test_workout.dart';
 import '../data/database.dart';
 import 'providers.dart';
+import 'test_guide_screen.dart';
 import 'workout_detail.dart';
 import 'workout_screen.dart';
 
@@ -16,6 +17,15 @@ String _fmt(double v) {
   final s = v.toStringAsFixed(2);
   return s.endsWith('0') ? s.substring(0, s.length - 1) : s;
 }
+
+String _restText(int seconds) => seconds <= 0
+    ? '—'
+    : '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+
+Widget _th(String text) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+      child: Text(text, style: const TextStyle(fontWeight: FontWeight.w600)),
+    );
 
 class _StepEdit {
   _StepEdit(this.step, this.weight);
@@ -28,9 +38,16 @@ class _StepEdit {
 /// под цель, запуск обычной тренировки и отдельный журнал замеров
 /// (результат, цель и собственный вес тела на момент замера).
 class TestWorkoutScreen extends ConsumerStatefulWidget {
-  const TestWorkoutScreen({super.key, required this.date});
+  const TestWorkoutScreen({
+    super.key,
+    required this.date,
+    this.initialExerciseId,
+    this.initialTarget,
+  });
 
   final DateTime date;
+  final String? initialExerciseId;
+  final double? initialTarget;
 
   @override
   ConsumerState<TestWorkoutScreen> createState() => _TestWorkoutScreenState();
@@ -58,8 +75,14 @@ class _TestWorkoutScreenState extends ConsumerState<TestWorkoutScreen> {
   @override
   void initState() {
     super.initState();
+    _exerciseId = widget.initialExerciseId ?? Exercises.bench.id;
     _loadJournal();
-    _suggestTarget();
+    if (widget.initialTarget != null) {
+      _targetController.text = _fmt(widget.initialTarget!);
+      _regenerateSteps();
+    } else {
+      _suggestTarget();
+    }
   }
 
   @override
@@ -144,6 +167,7 @@ class _TestWorkoutScreenState extends ConsumerState<TestWorkoutScreen> {
         weight: weight,
         reps: s.step.reps,
         warmup: s.step.warmup,
+        restSeconds: s.step.restAfterSeconds,
       ));
     }
     final program = Program(
@@ -348,7 +372,21 @@ class _TestWorkoutScreenState extends ConsumerState<TestWorkoutScreen> {
     // смена кратности в настройках пересчитывает пирамиду без перезахода
     ref.listen(programsProvider, (_, _) => _regenerateSteps());
     return Scaffold(
-      appBar: AppBar(title: const Text('Тренировка с замером 1RM')),
+      appBar: AppBar(
+        title: const Text('Тренировка с замером 1RM'),
+        actions: [
+          IconButton(
+            tooltip: 'Инструкция замера',
+            icon: const Icon(Icons.menu_book),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => TestGuideScreen(
+                initialExerciseId: _exerciseId,
+                initialTarget: _target,
+              ),
+            )),
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -390,9 +428,9 @@ class _TestWorkoutScreenState extends ConsumerState<TestWorkoutScreen> {
                   const SizedBox(height: 8),
                   const Text(
                     '• Общая разминка 5–10 мин (кардио, суставы), затем '
-                    'пирамида ниже. Разминочные подходы — не до отказа.\n'
-                    '• Отдых: 2–3 мин между разминочными, 4–5 мин перед '
-                    'попытками.\n'
+                    'лестница ниже. Разминочные подходы — не до отказа.\n'
+                    '• Отдых указан в таблице и подхватывается таймером '
+                    'тренировки.\n'
                     '• Не больше 3 попыток. Если первая пошла тяжело — '
                     'вес не повышать.\n'
                     '• Страхующий или ограничители обязательны '
@@ -407,7 +445,7 @@ class _TestWorkoutScreenState extends ConsumerState<TestWorkoutScreen> {
           if (_steps.isEmpty)
             const Padding(
               padding: EdgeInsets.all(8),
-              child: Text('Введите цель 1RM — пирамида рассчитается сама.'),
+              child: Text('Введите цель 1RM — лестница рассчитается сама.'),
             )
           else
             Card(
@@ -416,41 +454,97 @@ class _TestWorkoutScreenState extends ConsumerState<TestWorkoutScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Пирамида и попытки',
+                    Text('Лестница и попытки',
                         style: Theme.of(context).textTheme.titleSmall),
                     const SizedBox(height: 8),
-                    for (final s in _steps)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Row(
+                    Table(
+                      columnWidths: const {
+                        0: FlexColumnWidth(3),
+                        1: FlexColumnWidth(1.6),
+                        2: FlexColumnWidth(1.2),
+                      },
+                      defaultVerticalAlignment:
+                          TableCellVerticalAlignment.middle,
+                      border: TableBorder(
+                        horizontalInside: BorderSide(
+                            color: Theme.of(context).dividerColor,
+                            width: 0.5),
+                      ),
+                      children: [
+                        TableRow(
+                          decoration: BoxDecoration(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .surfaceContainerHighest),
                           children: [
-                            Expanded(
-                              child: Text(
-                                '${s.step.label} • ${s.step.reps} повт.'
-                                '${s.step.warmup ? '' : ' • максимум'}',
-                                style: s.step.warmup
-                                    ? null
-                                    : Theme.of(context)
-                                        .textTheme
-                                        .titleSmall,
-                              ),
-                            ),
-                            SizedBox(
-                              width: 96,
-                              child: TextField(
-                                controller: s.weight,
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                        decimal: true),
-                                decoration: const InputDecoration(
-                                  isDense: true,
-                                  suffixText: 'кг',
-                                ),
-                              ),
-                            ),
+                            _th('Ступень'),
+                            _th('Вес, кг'),
+                            _th('Отдых'),
                           ],
                         ),
-                      ),
+                        for (final s in _steps)
+                          TableRow(
+                            decoration: s.step.warmup
+                                ? null
+                                : BoxDecoration(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .secondaryContainer),
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    vertical: 6, horizontal: 4),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${s.step.label} • ${s.step.reps} повт.'
+                                      '${s.step.optional ? ' (опция)' : ''}',
+                                      style: s.step.warmup
+                                          ? null
+                                          : Theme.of(context)
+                                              .textTheme
+                                              .titleSmall,
+                                    ),
+                                    if (s.step.cue.isNotEmpty)
+                                      Text(s.step.cue,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall),
+                                  ],
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    vertical: 6, horizontal: 4),
+                                child: TextField(
+                                  controller: s.weight,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                          decimal: true),
+                                  decoration: const InputDecoration(
+                                    isDense: true,
+                                  ),
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    vertical: 6, horizontal: 4),
+                                child:
+                                    Text(_restText(s.step.restAfterSeconds)),
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Веса можно править. Отдых подхватывается таймером '
+                      'тренировки; попытка 3 — только если предыдущая шла '
+                      'чисто.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                   ],
                 ),
               ),

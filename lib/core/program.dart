@@ -67,11 +67,19 @@ class PercentRef {
 /// Индивидуальный план подхода вне матрицы: свой вес и повторения
 /// (пирамида разминки и попытки замера 1RM).
 class PlannedSet {
-  const PlannedSet({this.weight, required this.reps, this.warmup = false});
+  const PlannedSet({
+    this.weight,
+    required this.reps,
+    this.warmup = false,
+    this.restSeconds,
+  });
 
   final double? weight;
   final int reps;
   final bool warmup;
+
+  /// Отдых после подхода (сек) из лестницы замера; null — настройки таймера.
+  final int? restSeconds;
 }
 
 class ExerciseSlot {

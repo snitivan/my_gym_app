@@ -9,27 +9,32 @@ import 'package:my_gym_app/data/database.dart';
 import 'package:my_gym_app/data/repository.dart';
 
 void main() {
-  test('пирамида замера 1RM: проценты, округление, 3 попытки', () {
+  test('лестница замера 1RM: проценты, округление, отдых, 3 попытки', () {
     final steps = testWorkoutPlan(125, increment: 2.5);
-    // 2 подхода с грифом + 6 разминочных + 3 попытки
+    // 2 подхода с грифом + 6 ступеней лестницы + 3 попытки
     expect(steps.length, 11);
     expect(steps[0].weight, 20);
     expect(steps[0].reps, 10);
     expect(steps[0].warmup, isTrue);
+    expect(steps[0].restAfterSeconds, 60);
     expect(steps[1].weight, 20);
 
     final warmup = steps.where((s) => s.warmup).toList();
     expect(warmup.length, 8);
-    // 40/55/70/77/85/90% от 125 с округлением до 2.5
+    // 32/48/64/76/84/90% от 125 с округлением до 2.5
     expect([for (final s in warmup.skip(2)) s.weight],
-        [50, 70, 87.5, 97.5, 107.5, 112.5]);
-    expect([for (final s in warmup.skip(2)) s.reps], [8, 5, 3, 2, 1, 1]);
+        [40, 60, 80, 95, 105, 112.5]);
+    expect([for (final s in warmup.skip(2)) s.reps], [5, 5, 3, 2, 1, 1]);
+    expect([for (final s in warmup.skip(2)) s.restAfterSeconds],
+        [75, 90, 120, 150, 180, 180]);
 
     final attempts = steps.where((s) => !s.warmup).toList();
     expect(attempts.length, 3);
-    expect([for (final s in attempts) s.weight], [120, 125, 130]);
+    expect([for (final s in attempts) s.weight], [120, 125, 127.5]);
     expect([for (final s in attempts) s.reps], [1, 1, 1]);
-    expect(attempts[1].label, 'Попытка 2');
+    expect(attempts[1].label, 'Попытка 2 = 1RM');
+    expect(attempts[2].optional, isTrue);
+    expect(attempts[0].restAfterSeconds, 270);
   });
 
   test('пирамида: низкая цель не даёт ступеней ниже грифа, попытки растут',
@@ -44,13 +49,13 @@ void main() {
     expect(attempts.first.weight, greaterThanOrEqualTo(28.8));
   });
 
-  test('пирамида: шаг 0 — точные проценты без округления', () {
+  test('лестница: шаг 0 — точные проценты без округления', () {
     final steps = testWorkoutPlan(125, increment: 0);
     final warmup = steps.where((s) => s.warmup).skip(2).toList();
     expect([for (final s in warmup) s.weight],
-        [50, 68.75, 87.5, 96.25, 106.25, 112.5]);
+        [40, 60, 80, 95, 105, 112.5]);
     final attempts = steps.where((s) => !s.warmup).toList();
-    expect([for (final s in attempts) s.weight], [120, 125, 130]);
+    expect([for (final s in attempts) s.weight], [120, 125, 127.5]);
   });
 
   test('plannedSets: сериализация и расчёт весов', () {
@@ -64,7 +69,7 @@ void main() {
             exercise: Exercises.bench,
             scheme: const SetScheme(sets: 3, reps: '1'),
             plannedSets: const [
-              PlannedSet(weight: 20, reps: 10, warmup: true),
+              PlannedSet(weight: 20, reps: 10, warmup: true, restSeconds: 60),
               PlannedSet(weight: 100, reps: 1),
               PlannedSet(reps: 1),
             ],
@@ -79,6 +84,8 @@ void main() {
     expect(slot.plannedSets![0].weight, 20);
     expect(slot.plannedSets![0].reps, 10);
     expect(slot.plannedSets![0].warmup, isTrue);
+    expect(slot.plannedSets![0].restSeconds, 60);
+    expect(slot.plannedSets![1].restSeconds, isNull);
     expect(slot.plannedSets![1].warmup, isFalse);
     expect(slot.plannedSets![2].weight, isNull);
 

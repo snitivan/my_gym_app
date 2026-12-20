@@ -55,6 +55,7 @@ Map<String, dynamic> slotToJson(ExerciseSlot s) => {
               if (p.weight != null) 'weight': p.weight,
               'reps': p.reps,
               if (p.warmup) 'warmup': true,
+              if (p.restSeconds != null) 'restSeconds': p.restSeconds,
             },
         ],
     };
@@ -93,6 +94,7 @@ ExerciseSlot slotFromJson(Map<String, dynamic> j) {
                 weight: (p['weight'] as num?)?.toDouble(),
                 reps: (p['reps'] as num).toInt(),
                 warmup: p['warmup'] as bool? ?? false,
+                restSeconds: (p['restSeconds'] as num?)?.toInt(),
               ),
           ],
   );
