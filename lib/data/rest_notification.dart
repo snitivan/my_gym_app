@@ -10,6 +10,28 @@ import 'test_env.dart';
 const _restNotificationId = 1001;
 const _testNotificationId = 1002;
 
+/// Режим, которым реально запланировано последнее уведомление
+/// (service / alarmClock / inexact) — для диагностики на устройстве.
+String lastScheduleMode = '';
+
+const _restChannel = MethodChannel('my_gym_app/rest_timer');
+
+/// Основной путь на Android: foreground-сервис постит обычное уведомление
+/// в момент окончания отдыха без AlarmManager (vivo глушит будильники).
+Future<bool> _serviceSchedule(DateTime when) async {
+  try {
+    await _restChannel.invokeMethod<bool>(
+      'schedule',
+      {'endMillis': when.millisecondsSinceEpoch},
+    );
+    lastScheduleMode = 'service';
+    return true;
+  } catch (e) {
+    debugPrint('rest service schedule: $e');
+    return false;
+  }
+}
+
 final FlutterLocalNotificationsPlugin _plugin =
     FlutterLocalNotificationsPlugin();
 bool _initialized = false;
@@ -53,10 +75,11 @@ const _details = NotificationDetails(
 );
 
 /// Планирует уведомление «Отдых окончен» на момент [when].
-/// Режим alarmClock (setAlarmClock): не зависит от разрешения точных
-/// будильников и doze — самый надёжный вариант на Android 12+.
+/// Основной путь — foreground-сервис (обычное уведомление, без будильников);
+/// fallback — alarmClock (setAlarmClock), затем inexactAllowWhileIdle.
 Future<void> scheduleRestEnd(DateTime when) async {
   if (isFlutterTest || kIsWeb) return;
+  if (await _serviceSchedule(when)) return;
   try {
     await _ensureInit();
     await _plugin.cancel(id: _restNotificationId);
@@ -70,6 +93,7 @@ Future<void> scheduleRestEnd(DateTime when) async {
         notificationDetails: _details,
         androidScheduleMode: AndroidScheduleMode.alarmClock,
       );
+      lastScheduleMode = 'alarmClock';
     } on PlatformException {
       await _plugin.zonedSchedule(
         id: _restNotificationId,
@@ -79,6 +103,7 @@ Future<void> scheduleRestEnd(DateTime when) async {
         notificationDetails: _details,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       );
+      lastScheduleMode = 'inexact';
     }
   } catch (e) {
     debugPrint('rest notification schedule: $e');
@@ -87,6 +112,11 @@ Future<void> scheduleRestEnd(DateTime when) async {
 
 Future<void> cancelRestEnd() async {
   if (isFlutterTest || kIsWeb) return;
+  try {
+    await _restChannel.invokeMethod<bool>('cancel');
+  } catch (e) {
+    debugPrint('rest service cancel: $e');
+  }
   try {
     await _ensureInit();
     await _plugin.cancel(id: _restNotificationId);
@@ -124,6 +154,7 @@ Future<void> schedulePlanNotification(
         notificationDetails: _planDetails,
         androidScheduleMode: AndroidScheduleMode.alarmClock,
       );
+      lastScheduleMode = 'alarmClock';
     } on PlatformException {
       await _plugin.zonedSchedule(
         id: id,
@@ -133,6 +164,7 @@ Future<void> schedulePlanNotification(
         notificationDetails: _planDetails,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       );
+      lastScheduleMode = 'inexact';
     }
   } catch (e) {
     debugPrint('plan notification schedule: $e');
@@ -150,21 +182,39 @@ Future<void> cancelPlanNotification(int planId) async {
 }
 
 /// Тестовое уведомление через 5 секунд — проверка доставки на устройстве.
-Future<void> scheduleTestNotification() async {
-  if (isFlutterTest || kIsWeb) return;
+/// Возвращает false, если запланировать не удалось ни одним режимом.
+Future<bool> scheduleTestNotification() async {
+  if (isFlutterTest || kIsWeb) return false;
+  final when = DateTime.now().add(const Duration(seconds: 5));
+  if (await _serviceSchedule(when)) return true;
   try {
     await _ensureInit();
-    final when = DateTime.now().add(const Duration(seconds: 5));
-    await _plugin.zonedSchedule(
-      id: _testNotificationId,
-      title: 'Тестовое уведомление',
-      body: 'Уведомления работают',
-      scheduledDate: tz.TZDateTime.from(when.toUtc(), tz.UTC),
-      notificationDetails: _details,
-      androidScheduleMode: AndroidScheduleMode.alarmClock,
-    );
+    final scheduled = tz.TZDateTime.from(when.toUtc(), tz.UTC);
+    try {
+      await _plugin.zonedSchedule(
+        id: _testNotificationId,
+        title: 'Тестовое уведомление',
+        body: 'Уведомления работают',
+        scheduledDate: scheduled,
+        notificationDetails: _details,
+        androidScheduleMode: AndroidScheduleMode.alarmClock,
+      );
+      lastScheduleMode = 'alarmClock';
+    } on PlatformException {
+      await _plugin.zonedSchedule(
+        id: _testNotificationId,
+        title: 'Тестовое уведомление',
+        body: 'Уведомления работают',
+        scheduledDate: scheduled,
+        notificationDetails: _details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+      lastScheduleMode = 'inexact';
+    }
+    return true;
   } catch (e) {
     debugPrint('test notification schedule: $e');
+    return false;
   }
 }
 

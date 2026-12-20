@@ -190,6 +190,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           icon: const Icon(Icons.delete_outline, size: 18),
                           onPressed: () async {
                             await repo.deleteDraft(draft.key);
+                            await _cleanStaleRestNotification(repo);
                             if (ctx.mounted) Navigator.pop(ctx);
                           },
                         ),

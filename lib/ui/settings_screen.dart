@@ -413,13 +413,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         FilledButton.tonal(
                           onPressed: () async {
-                            await scheduleTestNotification();
+                            final ok = await scheduleTestNotification();
+                            await _loadNotificationStatus();
                             if (!context.mounted) return;
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                  content: Text(
-                                      'Тестовое уведомление придёт через '
-                                      '5 секунд — сверните приложение')),
+                              SnackBar(
+                                  content: Text(ok
+                                      ? 'Тест запланирован через 5 с '
+                                          '(режим: $lastScheduleMode). '
+                                          'Сверните приложение и ждите.'
+                                      : 'Не удалось запланировать тест: '
+                                          'проверьте разрешения уведомлений '
+                                          'и точных будильников выше.')),
                             );
                           },
                           child: const Text('Тест через 5 сек'),
@@ -428,12 +433,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'На vivo/Xiaomi/Huawei дополнительно разрешите '
-                      'приложению автозапуск (iManager/Безопасность) и снимите '
-                      'ограничения фоновой работы батареи — иначе система '
-                      'глушит будильники после закрытия приложения. '
-                      'При каждом запуске приложения напоминания '
-                      'перепланируются заново.',
+                      'Во время отдыха работает служебное уведомление '
+                      '«Отдых идёт» — оно держит таймер живым, а в конце '
+                      'приходит обычное уведомление «Отдых окончен» '
+                      '(без будильников). На vivo/Xiaomi/Huawei дополнительно '
+                      'разрешите приложению автозапуск '
+                      '(iManager/Безопасность) и снимите ограничения фоновой '
+                      'работы батареи. При каждом запуске приложения '
+                      'напоминания перепланируются заново.',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],

@@ -314,7 +314,8 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _restTimer?.cancel();
-    cancelRestEnd();
+    // уведомление об отдыхе НЕ отменяем: оно должно дожить до момента
+    // доставки даже если пользователь вышел с экрана тренировки
     if (_draftDebounce?.isActive ?? false) {
       _draftDebounce?.cancel();
       _writeDraft();
@@ -416,7 +417,8 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
     if (remaining <= 0) {
       _restTimer?.cancel();
       _restEndsAt = null;
-      cancelRestEnd();
+      // уведомление не отменяем: оно одноразовое и должно прийти само,
+      // иначе отмена в этот момент убивает его до доставки (vivo запаздывает)
       if (mounted) setState(() => _restSeconds = 0);
     } else if (mounted && remaining != _restSeconds) {
       setState(() => _restSeconds = remaining);
