@@ -48,6 +48,15 @@ Map<String, dynamic> slotToJson(ExerciseSlot s) => {
       if (s.note != null) 'note': s.note,
       if (s.weekOffset != 0) 'weekOffset': s.weekOffset,
       if (s.fixedWeight != null) 'fixedWeight': s.fixedWeight,
+      if (s.plannedSets != null)
+        'plannedSets': [
+          for (final p in s.plannedSets!)
+            {
+              if (p.weight != null) 'weight': p.weight,
+              'reps': p.reps,
+              if (p.warmup) 'warmup': true,
+            },
+        ],
     };
 
 ExerciseSlot slotFromJson(Map<String, dynamic> j) {
@@ -74,6 +83,18 @@ ExerciseSlot slotFromJson(Map<String, dynamic> j) {
     note: j['note'] as String?,
     weekOffset: (j['weekOffset'] as num?)?.toInt() ?? 0,
     fixedWeight: (j['fixedWeight'] as num?)?.toDouble(),
+    plannedSets: j['plannedSets'] == null
+        ? null
+        : [
+            for (final p
+                in (j['plannedSets'] as List<dynamic>)
+                    .cast<Map<String, dynamic>>())
+              PlannedSet(
+                weight: (p['weight'] as num?)?.toDouble(),
+                reps: (p['reps'] as num).toInt(),
+                warmup: p['warmup'] as bool? ?? false,
+              ),
+          ],
   );
 }
 

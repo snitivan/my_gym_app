@@ -9,6 +9,7 @@ import 'archive_screen.dart';
 import 'program_editor_screen.dart';
 import 'program_screen.dart';
 import 'providers.dart';
+import 'test_workout_screen.dart';
 import 'unique_workout_screen.dart';
 
 class ProgramsScreen extends ConsumerWidget {
@@ -93,6 +94,18 @@ class ProgramsScreen extends ConsumerWidget {
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) =>
                       UniqueWorkoutScreen(date: DateTime.now()),
+                )),
+              ),
+            ),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.speed),
+                title: const Text('Тренировка с замером 1RM'),
+                subtitle: const Text(
+                    'Разминочная пирамида и попытки максимума с '
+                    'рекомендациями; результат — в журнал замеров'),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => TestWorkoutScreen(date: DateTime.now()),
                 )),
               ),
             ),

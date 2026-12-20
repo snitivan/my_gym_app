@@ -28,10 +28,19 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Создать из пресета'), findsOneWidget);
-    expect(find.textContaining('Этап 1'), findsOneWidget);
-    expect(find.textContaining('Этап 2'), findsOneWidget);
-    expect(find.textContaining('Этап 3'), findsOneWidget);
+    // карточки разовых тренировок могут вытеснить пресеты за экран —
+    // прокручиваем к каждому пункту перед проверкой
+    for (final title in [
+      'Создать из пресета',
+      'Этап 1',
+      'Этап 2',
+      'Этап 3',
+    ]) {
+      final finder = find.textContaining(title);
+      await tester.scrollUntilVisible(finder, 100,
+          scrollable: find.byType(Scrollable).first);
+      expect(finder, findsOneWidget);
+    }
   });
 
   testWidgets('создание программы из пресета: якорь 85 даёт матрицу жима',

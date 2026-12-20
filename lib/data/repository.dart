@@ -243,6 +243,9 @@ class GymRepository {
   }
 
   Future<void> deleteWorkout(int id) async {
+    await (db.update(db.testWorkouts)
+          ..where((t) => t.workoutId.equals(id)))
+        .write(const TestWorkoutsCompanion(workoutId: Value(null)));
     await (db.delete(db.setLogs)..where((t) => t.workoutId.equals(id))).go();
     await (db.delete(db.exerciseComments)
           ..where((t) => t.workoutId.equals(id)))
@@ -254,6 +257,9 @@ class GymRepository {
   }
 
   Future<void> clearWorkouts() async {
+    await db
+        .update(db.testWorkouts)
+        .write(const TestWorkoutsCompanion(workoutId: Value(null)));
     await db.delete(db.setLogs).go();
     await db.delete(db.exerciseComments).go();
     await db.delete(db.exercisePhotos).go();
@@ -306,6 +312,41 @@ class GymRepository {
 
   Future<void> deleteMaxTest(int id) =>
       (db.delete(db.maxTests)..where((t) => t.id.equals(id))).go();
+
+  // ---- журнал тренировок-замеров 1RM ----
+
+  Future<int> addTestWorkout({
+    required DateTime date,
+    required String exerciseId,
+    double? target1Rm,
+    required double resultWeight,
+    required int resultReps,
+    double? bodyWeight,
+    String note = '',
+    int? workoutId,
+  }) =>
+      db.into(db.testWorkouts).insert(TestWorkoutsCompanion.insert(
+            date: date,
+            exerciseId: exerciseId,
+            target1Rm: Value(target1Rm),
+            resultWeight: resultWeight,
+            resultReps: resultReps,
+            bodyWeight: Value(bodyWeight),
+            note: Value(note),
+            workoutId: Value(workoutId),
+          ));
+
+  Future<List<TestWorkoutRow>> testWorkouts({String? exerciseId}) {
+    final query = db.select(db.testWorkouts)
+      ..orderBy([(t) => OrderingTerm.desc(t.date)]);
+    if (exerciseId != null) {
+      query.where((t) => t.exerciseId.equals(exerciseId));
+    }
+    return query.get();
+  }
+
+  Future<void> deleteTestWorkout(int id) =>
+      (db.delete(db.testWorkouts)..where((t) => t.id.equals(id))).go();
 
   Future<List<WorkoutRow>> workouts({String? programId}) {
     final query = db.select(db.workouts)

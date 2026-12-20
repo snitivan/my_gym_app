@@ -122,16 +122,37 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
               fraction: slot.percentOf!.fraction),
       note: slot.note,
       weekOffset: slot.weekOffset,
+      fixedWeight: slot.fixedWeight,
+      plannedSets: slot.plannedSets,
     );
   }
 
+  /// Копия дня с сохранением дней недели/времени для календаря.
+  ProgramDay _dayCopy(ProgramDay day,
+          {String? name, List<ExerciseSlot>? slots}) =>
+      ProgramDay(
+        name: name ?? day.name,
+        weekday: day.weekday,
+        hour: day.hour,
+        minute: day.minute,
+        slots: slots ?? day.slots,
+      );
+
+  /// Перестройка структуры: f переводит КООРДИНАТЫ ЦЕЛИ percentOf-ссылки
+  /// (старые → новые), null — цель удалена, ссылка снимается.
   List<ProgramDay> _remap(
           List<ProgramDay> days, (int, int)? Function(int d, int s) f) =>
       [
         for (var d = 0; d < days.length; d++)
-          ProgramDay(name: days[d].name, slots: [
+          _dayCopy(days[d], slots: [
             for (var s = 0; s < days[d].slots.length; s++)
-              _slotWithRef(days[d].slots[s], f(d, s)),
+              _slotWithRef(
+                days[d].slots[s],
+                days[d].slots[s].percentOf == null
+                    ? null
+                    : f(days[d].slots[s].percentOf!.dayIndex,
+                        days[d].slots[s].percentOf!.slotIndex),
+              ),
           ]),
       ];
 
@@ -160,7 +181,7 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
     if (fd == td && fs < ts) insert--;
     final newDays = [
       for (var d = 0; d < days.length; d++)
-        ProgramDay(name: days[d].name, slots: [...days[d].slots]),
+        _dayCopy(days[d], slots: [...days[d].slots]),
     ];
     newDays[fd].slots.removeAt(fs);
     newDays[td].slots.insert(insert, slot);
@@ -185,7 +206,7 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
     }
     setState(() => _program = _rebuild(days: [
           for (var d = 0; d < newDays.length; d++)
-            ProgramDay(name: newDays[d].name, slots: [
+            _dayCopy(newDays[d], slots: [
               for (var s = 0; s < newDays[d].slots.length; s++)
                 byNewCoord[(d, s)]!,
             ]),
@@ -219,7 +240,7 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
     final tmp = slots[a];
     slots[a] = slots[b];
     slots[b] = tmp;
-    days[d] = ProgramDay(name: days[d].name, slots: slots);
+    days[d] = _dayCopy(days[d], slots: slots);
     setState(() => _program = _rebuild(days: days));
   }
 
@@ -232,13 +253,13 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
                 ? (dd, s - 1)
                 : (dd, s));
     final slots = [...days[d].slots]..removeAt(i);
-    days[d] = ProgramDay(name: days[d].name, slots: slots);
+    days[d] = _dayCopy(days[d], slots: slots);
     setState(() => _program = _rebuild(days: days));
   }
 
   void _addSlot(int d, ExerciseSlot slot) {
     final days = [..._program.days];
-    days[d] = ProgramDay(name: days[d].name, slots: [...days[d].slots, slot]);
+    days[d] = _dayCopy(days[d], slots: [...days[d].slots, slot]);
     setState(() => _program = _rebuild(days: days));
   }
 
@@ -246,7 +267,7 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
     final days = [..._program.days];
     final slots = [...days[d].slots];
     slots[i] = slot;
-    days[d] = ProgramDay(name: days[d].name, slots: slots);
+    days[d] = _dayCopy(days[d], slots: slots);
     setState(() => _program = _rebuild(days: days));
   }
 
@@ -652,8 +673,7 @@ class _ProgramEditorScreenState extends ConsumerState<ProgramEditorScreen> {
                             );
                             if (name == null) return;
                             final newDays = [...days];
-                            newDays[d] =
-                                ProgramDay(name: name, slots: days[d].slots);
+                            newDays[d] = _dayCopy(days[d], name: name);
                             setState(() => _program = _rebuild(days: newDays));
                           },
                           icon: const Icon(Icons.edit, size: 18),

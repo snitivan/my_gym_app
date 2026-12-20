@@ -117,6 +117,7 @@ class _AnchorSetupScreenState extends ConsumerState<AnchorSetupScreen> {
                   percentOf: slot.percentOf,
                   note: slot.note,
                   weekOffset: slot.weekOffset,
+                  plannedSets: slot.plannedSets,
                 ),
             ],
           ),
@@ -137,19 +138,16 @@ class _AnchorSetupScreenState extends ConsumerState<AnchorSetupScreen> {
     if (edited == null || !mounted) return;
     setState(() {
       _days = edited.days;
-      while (_weekdays.length < _days.length) {
-        final i = _weekdays.length;
-        _weekdays.add(_days[i].weekday ??
-            weekdayFromName(_days[i].name) ??
-            ((DateTime.now().weekday + i - 1) % 7 + 1));
-        _dayHours.add(_days[i].hour ?? 18);
-        _dayMinutes.add(_days[i].minute ?? 0);
-      }
-      if (_weekdays.length > _days.length) {
-        _weekdays.removeRange(_days.length, _weekdays.length);
-        _dayHours.removeRange(_days.length, _dayHours.length);
-        _dayMinutes.removeRange(_days.length, _dayMinutes.length);
-      }
+      // редактор мог удалить/переставить дни — дни недели и время берём
+      // из самих дней (они сохраняются при редактировании), а не по позиции
+      _weekdays = [
+        for (var i = 0; i < _days.length; i++)
+          _days[i].weekday ??
+              weekdayFromName(_days[i].name) ??
+              ((DateTime.now().weekday + i - 1) % 7 + 1),
+      ];
+      _dayHours = [for (final day in _days) day.hour ?? 18];
+      _dayMinutes = [for (final day in _days) day.minute ?? 0];
       _ensureAnchorControllers();
     });
   }

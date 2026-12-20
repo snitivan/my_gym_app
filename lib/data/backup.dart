@@ -13,6 +13,7 @@ Future<String> exportBackupJson(AppDatabase db) async {
   final workouts = await db.select(db.workouts).get();
   final sets = await db.select(db.setLogs).get();
   final photos = await db.select(db.exercisePhotos).get();
+  final testWorkouts = await db.select(db.testWorkouts).get();
   final settings = await db.select(db.settings).get();
   final data = {
     'version': backupVersion,
@@ -75,6 +76,20 @@ Future<String> exportBackupJson(AppDatabase db) async {
           'createdAt': r.createdAt.toIso8601String(),
         },
     ],
+    'testWorkouts': [
+      for (final r in testWorkouts)
+        {
+          'id': r.id,
+          'date': r.date.toIso8601String(),
+          'exerciseId': r.exerciseId,
+          'target1Rm': r.target1Rm,
+          'resultWeight': r.resultWeight,
+          'resultReps': r.resultReps,
+          'bodyWeight': r.bodyWeight,
+          'note': r.note,
+          'workoutId': r.workoutId,
+        },
+    ],
     'settings': [
       for (final r in settings) {'key': r.key, 'value': r.value},
     ],
@@ -98,6 +113,7 @@ Future<void> importBackupJson(AppDatabase db, String json) async {
   await db.transaction(() async {
     await db.delete(db.setLogs).go();
     await db.delete(db.exercisePhotos).go();
+    await db.delete(db.testWorkouts).go();
     await db.delete(db.workoutDrafts).go();
     await db.delete(db.workouts).go();
     await db.delete(db.programVersions).go();
@@ -154,6 +170,19 @@ Future<void> importBackupJson(AppDatabase db, String json) async {
             exerciseId: r['exerciseId'] as String,
             bytes: base64Decode(r['bytes'] as String),
             createdAt: dt(r['createdAt']),
+          ));
+    }
+    for (final r in rows('testWorkouts')) {
+      await db.into(db.testWorkouts).insert(TestWorkoutsCompanion.insert(
+            id: Value(integer(r['id'])!),
+            date: dt(r['date']),
+            exerciseId: r['exerciseId'] as String,
+            target1Rm: Value(real(r['target1Rm'])),
+            resultWeight: real(r['resultWeight'])!,
+            resultReps: integer(r['resultReps'])!,
+            bodyWeight: Value(real(r['bodyWeight'])),
+            note: Value(r['note'] as String? ?? ''),
+            workoutId: Value(integer(r['workoutId'])),
           ));
     }
     for (final r in rows('settings')) {

@@ -59,6 +59,16 @@ class PercentRef {
   final double fraction;
 }
 
+/// Индивидуальный план подхода вне матрицы: свой вес и повторения
+/// (пирамида разминки и попытки замера 1RM).
+class PlannedSet {
+  const PlannedSet({this.weight, required this.reps, this.warmup = false});
+
+  final double? weight;
+  final int reps;
+  final bool warmup;
+}
+
 class ExerciseSlot {
   const ExerciseSlot({
     required this.exercise,
@@ -69,6 +79,7 @@ class ExerciseSlot {
     this.note,
     this.weekOffset = 0,
     this.fixedWeight,
+    this.plannedSets,
   });
 
   final Exercise exercise;
@@ -87,6 +98,10 @@ class ExerciseSlot {
 
   /// Фиксированный вес всех сетов вне матрицы (уникальные тренировки).
   final double? fixedWeight;
+
+  /// Индивидуальный план подходов (вес/повторения каждого сета). Если задан,
+  /// тренировка строится по нему, а не по схеме и матрице.
+  final List<PlannedSet>? plannedSets;
 
   WeightMatrix get matrix => WeightMatrix(
         anchor: anchor ?? 0,
@@ -185,13 +200,30 @@ List<List<SlotPrescription>> resolveWeek(Program program, int programWeek) {
           ? MatrixColumn.warmup2
           : MatrixColumn.work;
 
+  // Защита от битых percentOf-ссылок (цикл, ссылка на себя, выход за
+  // границы структуры): такая ссылка игнорируется, вес считается от якоря.
+  final visiting = <(int, int)>{};
+  final cache = <(int, int), List<double?>>{};
+
   List<double?> weightsFor(int dayIndex, int slotIndex) {
+    final cached = cache[(dayIndex, slotIndex)];
+    if (cached != null) return cached;
     final slot = program.days[dayIndex].slots[slotIndex];
     final week = programWeek + slot.weekOffset;
     final ref = slot.percentOf;
+    final coord = (dayIndex, slotIndex);
+    final refValid = ref != null &&
+        (ref.dayIndex, ref.slotIndex) != coord &&
+        !visiting.contains((ref.dayIndex, ref.slotIndex)) &&
+        ref.dayIndex >= 0 &&
+        ref.dayIndex < program.days.length &&
+        ref.slotIndex >= 0 &&
+        ref.slotIndex < program.days[ref.dayIndex].slots.length;
     final List<double?> base;
-    if (ref != null) {
+    if (refValid) {
+      visiting.add(coord);
       final refWeights = weightsFor(ref.dayIndex, ref.slotIndex);
+      visiting.remove(coord);
       base = [
         for (final w in refWeights)
           w == null
@@ -206,13 +238,17 @@ List<List<SlotPrescription>> resolveWeek(Program program, int programWeek) {
             slot.exercise.increment,
           ),
       ];
+    } else if (slot.plannedSets != null) {
+      base = [for (final p in slot.plannedSets!) p.weight];
     } else {
       base = List<double?>.filled(slot.scheme.sets, slot.fixedWeight);
     }
-    return [
+    final result = [
       for (var i = 0; i < base.length; i++)
         slot.overrides[(week, columnForSet(i))] ?? base[i],
     ];
+    cache[coord] = result;
+    return result;
   }
 
   return [

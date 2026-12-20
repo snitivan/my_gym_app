@@ -6,6 +6,7 @@ import '../core/program.dart';
 import '../core/records.dart';
 import '../data/database.dart';
 import 'providers.dart';
+import 'test_workout_screen.dart';
 
 String _fmt(double v) =>
     v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
@@ -171,6 +172,7 @@ class _MaxScreenState extends ConsumerState<MaxScreen> {
                   percentOf: slot.percentOf,
                   note: slot.note,
                   weekOffset: slot.weekOffset,
+                  plannedSets: slot.plannedSets,
                 ),
             ]),
         ],
@@ -197,6 +199,7 @@ class _MaxScreenState extends ConsumerState<MaxScreen> {
                         percentOf: slot.percentOf,
                         note: slot.note,
                         weekOffset: slot.weekOffset,
+                        plannedSets: slot.plannedSets,
                       )
                     : slot,
             ]),
@@ -316,6 +319,14 @@ class _MaxScreenState extends ConsumerState<MaxScreen> {
               ),
             ),
           ],
+          const SizedBox(height: 16),
+          FilledButton.tonalIcon(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => TestWorkoutScreen(date: DateTime.now()),
+            )),
+            icon: const Icon(Icons.fitness_center),
+            label: const Text('Тренировка с замером 1RM'),
+          ),
           const SizedBox(height: 16),
           Row(
             children: [

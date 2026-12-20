@@ -87,6 +87,22 @@ class MaxTests extends Table {
   TextColumn get note => text().withDefault(const Constant(''))();
 }
 
+/// Журнал тренировок-замеров 1RM: результат лучшей попытки, цель и
+/// собственный вес тела на момент замера. Вся тренировка с подходами
+/// хранится в общей истории (workoutId ссылается на неё).
+@DataClassName('TestWorkoutRow')
+class TestWorkouts extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  DateTimeColumn get date => dateTime()();
+  TextColumn get exerciseId => text()();
+  RealColumn get target1Rm => real().nullable()();
+  RealColumn get resultWeight => real()();
+  IntColumn get resultReps => integer()();
+  RealColumn get bodyWeight => real().nullable()();
+  TextColumn get note => text().withDefault(const Constant(''))();
+  IntColumn get workoutId => integer().nullable().references(Workouts, #id)();
+}
+
 @DataClassName('SettingRow')
 class Settings extends Table {
   TextColumn get key => text()();
@@ -143,6 +159,7 @@ class WorkoutDrafts extends Table {
   SetLogs,
   ExerciseComments,
   MaxTests,
+  TestWorkouts,
   Settings,
   PlannedWorkouts,
   ExercisePhotos,
@@ -165,7 +182,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -193,6 +210,9 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(setLogs, setLogs.isWork);
             await m.createTable(exercisePhotos);
             await m.createTable(workoutDrafts);
+          }
+          if (from < 7) {
+            await m.createTable(testWorkouts);
           }
         },
       );

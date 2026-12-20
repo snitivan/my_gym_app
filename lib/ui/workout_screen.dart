@@ -22,6 +22,7 @@ class _SetItem {
   _SetItem({
     required this.kind,
     this.planned,
+    this.plannedReps,
     this.weight,
     this.reps,
     this.forced = false,
@@ -30,6 +31,9 @@ class _SetItem {
 
   final _SetKind kind;
   double? planned;
+
+  /// Индивидуальный план повторений сета (пирамида замера); null — по схеме.
+  final int? plannedReps;
   double? weight;
   int? reps;
   bool forced;
@@ -139,6 +143,17 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
   List<_SetItem> _freshSets(int s) {
     final slot = _program.days[_dayIndex].slots[s];
     final scheme = slot.scheme;
+    final plannedSets = slot.plannedSets;
+    if (plannedSets != null) {
+      return [
+        for (final p in plannedSets)
+          _SetItem(
+            kind: p.warmup ? _SetKind.warmup : _SetKind.work,
+            planned: p.weight,
+            plannedReps: p.reps,
+          ),
+      ];
+    }
     final weights = resolveWeek(_program, _week)[_dayIndex][s].weights;
     return [
       for (var i = 0; i < scheme.sets; i++)
@@ -180,6 +195,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
                 {
                   'kind': item.kind.name,
                   'planned': item.planned,
+                  'plannedReps': item.plannedReps,
                   'weight': item.weight,
                   'reps': item.reps,
                   'forced': item.forced,
@@ -236,6 +252,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
             _SetItem(
               kind: _SetKind.values.byName((raw as Map)['kind'] as String),
               planned: (raw['planned'] as num?)?.toDouble(),
+              plannedReps: (raw['plannedReps'] as num?)?.toInt(),
               weight: (raw['weight'] as num?)?.toDouble(),
               reps: (raw['reps'] as num?)?.toInt(),
               forced: raw['forced'] as bool? ?? false,
@@ -317,7 +334,8 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
     if (item.forced) return true;
     if (item.reps == null) return false;
     final scheme = _program.days[_dayIndex].slots[s].scheme;
-    return item.reps! >= _targetReps(scheme.reps);
+    final target = item.plannedReps ?? _targetReps(scheme.reps);
+    return item.reps! >= target;
   }
 
   /// Прогрессия считается только по матричным (основным) упражнениям;
@@ -409,7 +427,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
         : (item.planned == null ? '' : _fmt(item.planned!)));
     final repsController = _newController(item.logged && item.reps != null
         ? item.reps.toString()
-        : _targetReps(slot.scheme.reps).toString());
+        : (item.plannedReps ?? _targetReps(slot.scheme.reps)).toString());
     var forced = item.forced;
     final saved = await showDialog<bool>(
       context: context,
@@ -610,6 +628,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
       note: slot.note,
       weekOffset: offset,
       fixedWeight: slot.fixedWeight,
+      plannedSets: slot.plannedSets,
     );
     setState(() {
       _program = _withSlot(_dayIndex, s, newSlot);
@@ -925,7 +944,8 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
         done ? Icons.check_circle : Icons.radio_button_unchecked,
         color: done ? Colors.green : null,
       ),
-      title: Text('$label • $weightText × ${slot.scheme.reps}'),
+      title: Text('$label • $weightText × '
+          '${item.plannedReps ?? slot.scheme.reps}'),
       subtitle: !item.logged
           ? null
           : Text(
