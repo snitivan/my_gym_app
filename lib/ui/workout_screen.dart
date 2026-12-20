@@ -96,6 +96,8 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
   late GymRepository _repo;
   Timer? _draftDebounce;
   bool _finished = false;
+  bool _canPop = false;
+  bool _abandoned = false;
   // Контроллеры диалогов живут до dispose экрана: диалог ещё анимируется
   // закрытием, когда код уже продолжает выполнение.
   final List<TextEditingController> _dialogControllers = [];
@@ -180,13 +182,13 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
   // ---- черновик: автосохранение и восстановление ----
 
   void _saveDraft() {
-    if (_finished) return;
+    if (_finished || _abandoned) return;
     _draftDebounce?.cancel();
     _draftDebounce = Timer(const Duration(milliseconds: 300), _writeDraft);
   }
 
   Future<void> _writeDraft() async {
-    if (_finished || _program.days.isEmpty) return;
+    if (_finished || _abandoned || _program.days.isEmpty) return;
     final state = {
       'week': _week,
       'dayIndex': _dayIndex,
@@ -925,6 +927,39 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
         ],
       ),
     );
+    _canPop = true;
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  /// Выход со экрана (назад/жест): подтверждаем сброс тренировки.
+  /// «Закончить» удаляет черновик и гасит уведомление отдыха,
+  /// «Отмена» оставляет тренировку открытой.
+  Future<void> _confirmExit() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Закончить тренировку?'),
+        content: const Text('Данные будут утеряны.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Закончить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _abandoned = true;
+      _canPop = true;
+    });
+    _draftDebounce?.cancel();
+    await _repo.deleteDraft(_draftKey);
+    await cancelRestEnd();
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -1104,7 +1139,12 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
             child: Text('В программе нет дней — добавьте их в редакторе')),
       );
     }
-    return Scaffold(
+    return PopScope(
+      canPop: _canPop,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _confirmExit();
+      },
+      child: Scaffold(
       appBar: AppBar(
           title: Text(widget.solo != null
               ? 'Отдельно • неделя $_week'
@@ -1202,6 +1242,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
             child: const Text('Завершить тренировку'),
           ),
         ),
+      ),
       ),
     );
   }
