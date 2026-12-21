@@ -395,6 +395,44 @@ class GymRepository {
     return [for (final row in rows) row.read(db.setLogs.exerciseId)!];
   }
 
+  // ---- шаблоны разовых тренировок ----
+
+  Future<List<Program>> templates() async {
+    final rows = await (db.select(db.workoutTemplates)
+          ..orderBy([(t) => OrderingTerm.desc(t.updatedAt)]))
+        .get();
+    return [for (final row in rows) decodeProgram(row.structureJson)];
+  }
+
+  Future<void> saveTemplate(Program template) async {
+    final json = encodeProgram(template);
+    final now = DateTime.now();
+    final existing = await (db.select(db.workoutTemplates)
+          ..where((t) => t.id.equals(template.id)))
+        .getSingleOrNull();
+    if (existing == null) {
+      await db.into(db.workoutTemplates).insert(
+          WorkoutTemplatesCompanion.insert(
+            id: template.id,
+            name: template.name,
+            structureJson: json,
+            createdAt: now,
+            updatedAt: now,
+          ));
+    } else {
+      await (db.update(db.workoutTemplates)
+            ..where((t) => t.id.equals(template.id)))
+          .write(WorkoutTemplatesCompanion(
+        name: Value(template.name),
+        structureJson: Value(json),
+        updatedAt: Value(now),
+      ));
+    }
+  }
+
+  Future<void> deleteTemplate(String id) =>
+      (db.delete(db.workoutTemplates)..where((t) => t.id.equals(id))).go();
+
   Future<String?> setting(String key) async {
     final row = await (db.select(db.settings)
           ..where((t) => t.key.equals(key)))
@@ -526,6 +564,7 @@ class GymRepository {
     int? workoutId,
     required String exerciseId,
     required Uint8List bytes,
+    String kind = 'photo',
   }) =>
       db.into(db.exercisePhotos).insert(ExercisePhotosCompanion.insert(
             draftKey: Value(draftKey),
@@ -533,6 +572,7 @@ class GymRepository {
             exerciseId: exerciseId,
             bytes: bytes,
             createdAt: DateTime.now(),
+            kind: Value(kind),
           ));
 
   Future<List<ExercisePhotoRow>> photosForDraft(String draftKey) =>

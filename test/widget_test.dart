@@ -49,7 +49,10 @@ void main() {
       (tester) async {
     await pumpApp(tester);
 
-    await tester.tap(find.textContaining('Этап 1'));
+    final presetFinder = find.textContaining('Этап 1');
+    await tester.scrollUntilVisible(presetFinder, 100,
+        scrollable: find.byType(Scrollable).first);
+    await tester.tap(presetFinder);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 

@@ -303,13 +303,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return Scaffold(
       body: IndexedStack(
         index: _index,
-        children: const [
-          ProgramsScreen(),
-          CalendarScreen(),
-          HistoryScreen(),
-          RecordsScreen(),
-          TestGuideScreen(),
-          SettingsScreen(),
+        children: [
+          const ProgramsScreen(),
+          CalendarScreen(active: _index == 1),
+          HistoryScreen(active: _index == 2),
+          RecordsScreen(active: _index == 3),
+          const TestGuideScreen(),
+          const SettingsScreen(),
         ],
       ),
       bottomNavigationBar: NavigationBar(

@@ -144,8 +144,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Заменить все данные?'),
         content: const Text(
-            'Текущие программы, версии и журналы будут полностью заменены '
-            'содержимым бэкапа.'),
+            'Текущие программы, шаблоны, журналы, замеры, планы и настройки '
+            'будут полностью заменены содержимым бэкапа.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -452,7 +452,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               leading: const Icon(Icons.download),
               title: const Text('Резервная копия (JSON)'),
               subtitle: const Text(
-                  'Программы, версии, журналы тренировок и настройки'),
+                  'Программы, шаблоны, история, замеры, планы календаря, '
+                  'фото/видео и настройки — всё для переноса на другое '
+                  'устройство'),
               onTap: _export,
             ),
           ),

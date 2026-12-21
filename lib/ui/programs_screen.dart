@@ -10,8 +10,10 @@ import 'five_rm_screen.dart';
 import 'program_editor_screen.dart';
 import 'program_screen.dart';
 import 'providers.dart';
+import 'template_editor_screen.dart';
 import 'test_workout_screen.dart';
 import 'unique_workout_screen.dart';
+import 'workout_screen.dart';
 
 class ProgramsScreen extends ConsumerWidget {
   const ProgramsScreen({super.key});
@@ -46,9 +48,59 @@ class ProgramsScreen extends ConsumerWidget {
     ref.invalidate(programsProvider);
   }
 
+  /// Запуск шаблона как разовой тренировки: копия структуры уходит в архив,
+  /// чтобы не мешать активным программам, и открывается экран тренировки.
+  Future<void> _startTemplate(
+      BuildContext context, WidgetRef ref, Program template) async {
+    final program = Program(
+      id: 'unique-template-${DateTime.now().millisecondsSinceEpoch}',
+      name: template.name,
+      weeks: 1,
+      days: template.days,
+    );
+    final repo = ref.read(repositoryProvider);
+    await repo.saveProgram(program, versionLabel: 'из шаблона');
+    await repo.archiveProgram(program.id);
+    ref.invalidate(programsProvider);
+    if (!context.mounted) return;
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => WorkoutScreen(
+        program: program,
+        initialWeek: 1,
+        date: DateTime.now(),
+      ),
+    ));
+  }
+
+  Future<void> _confirmDeleteTemplate(
+      BuildContext context, WidgetRef ref, Program template) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Удалить шаблон «${template.name}»?'),
+        content: const Text('Шаблон будет удалён. Завершённые тренировки '
+            'из него останутся в истории.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await ref.read(repositoryProvider).deleteTemplate(template.id);
+    ref.invalidate(templatesProvider);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final programs = ref.watch(programsProvider);
+    final templates = ref.watch(templatesProvider);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Программы'),
@@ -123,6 +175,67 @@ class ProgramsScreen extends ConsumerWidget {
                   )),
                 ),
               ),
+            const SizedBox(height: 16),
+            Text('Шаблоны тренировок',
+                style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.note_add_outlined),
+                title: const Text('Создать шаблон'),
+                subtitle: const Text(
+                    'Своя разовая тренировка: упражнения, сеты и веса; '
+                    'запускается сколько угодно раз'),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const TemplateEditorScreen(),
+                )),
+              ),
+            ),
+            templates.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.all(8),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (e, _) => Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text('Ошибка: $e'),
+              ),
+              data: (list) => Column(
+                children: [
+                  for (final template in list)
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.copy_all_outlined),
+                        title: Text(template.name),
+                        subtitle: Text(
+                            '${template.days.isEmpty ? 0 : template.days.first.slots.length} '
+                            'упр. • тап: начать тренировку'),
+                        onTap: () => _startTemplate(context, ref, template),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Редактировать шаблон',
+                              icon: const Icon(Icons.edit),
+                              onPressed: () =>
+                                  Navigator.of(context).push(MaterialPageRoute(
+                                builder: (_) =>
+                                    TemplateEditorScreen(template: template),
+                              )),
+                            ),
+                            IconButton(
+                              tooltip: 'Удалить шаблон',
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: () =>
+                                  _confirmDeleteTemplate(context, ref, template),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
             const SizedBox(height: 16),
             if (list.isNotEmpty) ...[
               Text('Мои программы',

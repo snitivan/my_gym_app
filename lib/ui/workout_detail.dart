@@ -1,8 +1,12 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/presets.dart';
 import '../core/program.dart';
 import '../data/database.dart';
 import '../data/repository.dart';
+import 'providers.dart';
+import 'video_player_dialog.dart';
 
 String fmtDate(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
@@ -102,15 +106,16 @@ Future<void> showWorkoutDetail(BuildContext context, GymRepository repo,
                     'Комментарий: ${comments[exerciseId]}',
                     style: Theme.of(ctx).textTheme.bodySmall,
                   ),
-                if (photos.any((p) => p.exerciseId == exerciseId))
+                if (photos.any((p) =>
+                    p.exerciseId == exerciseId && p.kind != 'video'))
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Wrap(
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        for (final p in photos
-                            .where((p) => p.exerciseId == exerciseId))
+                        for (final p in photos.where((p) =>
+                            p.exerciseId == exerciseId && p.kind != 'video'))
                           GestureDetector(
                             onTap: () => showDialog<void>(
                               context: ctx,
@@ -138,6 +143,26 @@ Future<void> showWorkoutDetail(BuildContext context, GymRepository repo,
                       ],
                     ),
                   ),
+                if (photos.any((p) =>
+                    p.exerciseId == exerciseId && p.kind == 'video'))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final p in photos.where((p) =>
+                            p.exerciseId == exerciseId && p.kind == 'video'))
+                          ActionChip(
+                            avatar:
+                                const Icon(Icons.play_circle_outline, size: 18),
+                            label: const Text('Видео'),
+                            onPressed: () =>
+                                showVideoPlayerDialog(ctx, p.bytes),
+                          ),
+                      ],
+                    ),
+                  ),
               ],
               if (workout.notes.isNotEmpty)
                 Padding(
@@ -149,11 +174,71 @@ Future<void> showWorkoutDetail(BuildContext context, GymRepository repo,
         ),
       ),
       actions: [
+        TextButton(
+          onPressed: () =>
+              _saveAsTemplate(ctx, repo, workout, program, sets),
+          child: const Text('Как шаблон'),
+        ),
         FilledButton(
           onPressed: () => Navigator.pop(ctx),
           child: const Text('Закрыть'),
         ),
       ],
     ),
+  );
+}
+
+/// Сохраняет структуру завершённой тренировки как шаблон: по упражнению —
+/// число сетов, повторения и вес самого тяжёлого сета. Шаблон сразу
+/// появляется в секции «Шаблоны тренировок» на главном экране.
+Future<void> _saveAsTemplate(BuildContext context, GymRepository repo,
+    WorkoutRow workout, Program? program, List<SetLogRow> sets) async {
+  final order = <String>[];
+  final byExercise = <String, List<SetLogRow>>{};
+  for (final s in sets) {
+    if (s.weight == null && s.reps == null) continue;
+    if (!byExercise.containsKey(s.exerciseId)) order.add(s.exerciseId);
+    byExercise.putIfAbsent(s.exerciseId, () => []).add(s);
+  }
+  final slots = <ExerciseSlot>[];
+  for (final id in order) {
+    final logs = byExercise[id]!;
+    var heaviest = logs.first;
+    for (final l in logs) {
+      if ((l.weight ?? 0) > (heaviest.weight ?? 0)) heaviest = l;
+    }
+    Exercise? exercise;
+    for (final e in Exercises.all) {
+      if (e.id == id) {
+        exercise = e;
+        break;
+      }
+    }
+    if (exercise == null) continue;
+    slots.add(ExerciseSlot(
+      exercise: exercise,
+      scheme: SetScheme(sets: logs.length, reps: '${heaviest.reps ?? 5}'),
+      fixedWeight: heaviest.weight,
+    ));
+  }
+  if (slots.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Нет записанных подходов для шаблона')),
+    );
+    return;
+  }
+  final name = '${program?.name ?? 'Тренировка'} • ${fmtDate(workout.date)}';
+  final template = Program(
+    id: 'template-${DateTime.now().millisecondsSinceEpoch}',
+    name: name,
+    weeks: 1,
+    days: [ProgramDay(name: 'Шаблон', slots: slots)],
+  );
+  await repo.saveTemplate(template);
+  if (!context.mounted) return;
+  ProviderScope.containerOf(context, listen: false)
+      .invalidate(templatesProvider);
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text('Шаблон «$name» сохранён на главном экране')),
   );
 }

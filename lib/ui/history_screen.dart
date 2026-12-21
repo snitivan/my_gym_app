@@ -27,7 +27,12 @@ DateTime? _parseDate(String text) {
 }
 
 class HistoryScreen extends ConsumerStatefulWidget {
-  const HistoryScreen({super.key});
+  const HistoryScreen({super.key, this.active = true});
+
+  /// Вкладка видима: при переключении на неё список перезагружается,
+  /// иначе завершённые тренировки (в т.ч. замеры) не появляются до ручного
+  /// обновления — вкладки живут в IndexedStack.
+  final bool active;
 
   @override
   ConsumerState<HistoryScreen> createState() => _HistoryScreenState();
@@ -36,6 +41,7 @@ class HistoryScreen extends ConsumerStatefulWidget {
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   List<WorkoutRow> _workouts = [];
   Map<String, Program> _programs = {};
+  Map<int, String> _testModeByWorkout = {};
   bool _loading = true;
   final List<TextEditingController> _dialogControllers = [];
 
@@ -52,6 +58,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   }
 
   @override
+  void didUpdateWidget(HistoryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) _load();
+  }
+
+  @override
   void dispose() {
     for (final controller in _dialogControllers) {
       controller.dispose();
@@ -63,12 +75,24 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final repo = ref.read(repositoryProvider);
     final workouts = await repo.workouts();
     final programs = await repo.programs(includeArchived: true);
+    final tests = await repo.testWorkouts();
     if (!mounted) return;
     setState(() {
       _workouts = workouts;
       _programs = {for (final p in programs) p.id: p};
+      _testModeByWorkout = {
+        for (final t in tests)
+          if (t.workoutId != null) t.workoutId!: t.mode,
+      };
       _loading = false;
     });
+  }
+
+  String _testLabel(WorkoutRow workout) {
+    final mode = _testModeByWorkout[workout.id];
+    if (mode == '5rm') return 'Замер 5RM';
+    if (mode == '1rm') return 'Замер 1RM';
+    return '';
   }
 
   String _exerciseName(Program? program, String exerciseId) {
@@ -276,10 +300,16 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     for (final workout in _workouts)
                       Card(
                         child: ListTile(
+                          leading: _testLabel(workout).isEmpty
+                              ? null
+                              : Icon(Icons.speed,
+                                  color:
+                                      Theme.of(context).colorScheme.secondary),
                           title: Text(_formatDate(workout.date)),
                           subtitle: Text(
                             '${_programs[workout.programId]?.name ?? workout.programId}'
-                            ' • неделя ${workout.week} • ${_dayName(workout)}',
+                            ' • неделя ${workout.week} • ${_dayName(workout)}'
+                            '${_testLabel(workout).isEmpty ? '' : ' • ${_testLabel(workout)}'}',
                           ),
                           onTap: () => _showWorkout(workout),
                           trailing: PopupMenuButton<String>(

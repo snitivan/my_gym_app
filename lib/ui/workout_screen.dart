@@ -13,6 +13,7 @@ import '../data/database.dart';
 import '../data/repository.dart';
 import '../data/rest_notification.dart';
 import 'providers.dart';
+import 'video_player_dialog.dart';
 
 enum _SetKind { warmup, work, plain, extra }
 
@@ -88,6 +89,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
   final Map<int, TextEditingController> _commentControllers = {};
   final Map<String, List<int>> _photosByExercise = {};
   final Map<int, Uint8List> _photoBytes = {};
+  final Map<int, String> _mediaKind = {};
   Timer? _restTimer;
   int _restSeconds = 0;
   DateTime? _restEndsAt;
@@ -293,6 +295,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
     setState(() {
       for (final p in photos) {
         _photoBytes[p.id] = p.bytes;
+        _mediaKind[p.id] = p.kind;
       }
     });
   }
@@ -409,6 +412,28 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
   void _ensureTicker() {
     _restTimer?.cancel();
     _restTimer = Timer.periodic(const Duration(seconds: 1), (_) => _syncRest());
+  }
+
+  /// Ручная правка отдыха: сдвиг конца таймера и перепланирование
+  /// уведомления; минус до нуля завершает отдых, как «Пропустить».
+  void _adjustRest(int deltaSeconds) {
+    final endsAt = _restEndsAt;
+    if (endsAt == null) return;
+    final newEndsAt = endsAt.add(Duration(seconds: deltaSeconds));
+    final remaining =
+        (newEndsAt.difference(clock.now()).inMilliseconds / 1000).ceil();
+    if (remaining <= 0) {
+      _restTimer?.cancel();
+      _restEndsAt = null;
+      cancelRestEnd();
+      setState(() => _restSeconds = 0);
+    } else {
+      _restEndsAt = newEndsAt;
+      setState(() => _restSeconds = remaining);
+      _ensureTicker();
+      scheduleRestEnd(newEndsAt);
+    }
+    _saveDraft();
   }
 
   void _syncRest() {
@@ -729,6 +754,75 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
         list.remove(id);
       }
       _photoBytes.remove(id);
+      _mediaKind.remove(id);
+    });
+    _saveDraft();
+  }
+
+  Future<void> _addVideo(int s) async {
+    final slot = _program.days[_dayIndex].slots[s];
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.videocam),
+              title: const Text('Снять видео'),
+              onTap: () => Navigator.pop(ctx, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.video_library),
+              title: const Text('Из галереи'),
+              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    try {
+      final file = await ImagePicker().pickVideo(
+        source: source,
+        maxDuration: const Duration(seconds: 60),
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      final id = await _repo.addPhoto(
+        draftKey: _draftKey,
+        exerciseId: slot.exercise.id,
+        bytes: bytes,
+        kind: 'video',
+      );
+      if (!mounted) return;
+      setState(() {
+        _photosByExercise.putIfAbsent(slot.exercise.id, () => []).add(id);
+        _photoBytes[id] = bytes;
+        _mediaKind[id] = 'video';
+      });
+      _saveDraft();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось добавить видео: $e')),
+      );
+    }
+  }
+
+  Future<void> _viewVideo(int id) async {
+    final bytes = _photoBytes[id];
+    if (bytes == null) return;
+    final deleted =
+        await showVideoPlayerDialog(context, bytes, allowDelete: true);
+    if (!deleted || !mounted) return;
+    await _repo.deletePhoto(id);
+    setState(() {
+      for (final list in _photosByExercise.values) {
+        list.remove(id);
+      }
+      _photoBytes.remove(id);
+      _mediaKind.remove(id);
     });
     _saveDraft();
   }
@@ -1031,7 +1125,15 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
     final items = _sets[s] ?? <_SetItem>[];
     final commentController = _commentControllers.putIfAbsent(
         s, () => TextEditingController());
-    final photoIds = _photosByExercise[slot.exercise.id] ?? const [];
+    final mediaIds = _photosByExercise[slot.exercise.id] ?? const [];
+    final photoIds = [
+      for (final id in mediaIds)
+        if (_mediaKind[id] != 'video') id,
+    ];
+    final videoIds = [
+      for (final id in mediaIds)
+        if (_mediaKind[id] == 'video') id,
+    ];
     return Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1108,6 +1210,22 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
                 ],
               ),
             ),
+          if (videoIds.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final id in videoIds)
+                    ActionChip(
+                      avatar: const Icon(Icons.play_circle_outline, size: 18),
+                      label: const Text('Видео'),
+                      onPressed: () => _viewVideo(id),
+                    ),
+                ],
+              ),
+            ),
           Row(
             children: [
               TextButton.icon(
@@ -1120,12 +1238,27 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
                 icon: const Icon(Icons.photo_camera, size: 18),
                 label: const Text('Фото'),
               ),
+              TextButton.icon(
+                onPressed: () => _addVideo(s),
+                icon: const Icon(Icons.videocam, size: 18),
+                label: const Text('Видео'),
+              ),
             ],
           ),
         ],
       ),
     );
   }
+
+  Widget _restAdjustButton(int delta) => TextButton(
+        onPressed: () => _adjustRest(delta),
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          minimumSize: const Size(36, 36),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        child: Text(delta > 0 ? '+$delta' : '$delta'),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -1211,6 +1344,10 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
               child: Row(
                 children: [
                   Expanded(child: Text('Отдых $restText')),
+                  _restAdjustButton(-30),
+                  _restAdjustButton(-10),
+                  _restAdjustButton(10),
+                  _restAdjustButton(30),
                   TextButton(
                     onPressed: () {
                       _restTimer?.cancel();

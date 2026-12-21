@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/presets.dart';
 import '../core/records.dart';
+import '../data/database.dart';
 import 'max_screen.dart';
 import 'progress_chart.dart';
 import 'providers.dart';
@@ -14,7 +15,11 @@ String _fmtDate(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 
 class RecordsScreen extends ConsumerStatefulWidget {
-  const RecordsScreen({super.key});
+  const RecordsScreen({super.key, this.active = true});
+
+  /// Вкладка видима: при переключении на неё данные перезагружаются
+  /// (вкладки живут в IndexedStack и иначе показывают устаревшие рекорды).
+  final bool active;
 
   @override
   ConsumerState<RecordsScreen> createState() => _RecordsScreenState();
@@ -26,12 +31,19 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
   List<SetLog> _logs = [];
   Map<String, List<SetLog>> _all = {};
   Map<String, String> _sources = {};
+  Map<String, List<TestWorkoutRow>> _testsByExercise = {};
   bool _loading = true;
 
   @override
   void initState() {
     super.initState();
     _init();
+  }
+
+  @override
+  void didUpdateWidget(RecordsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) _init();
   }
 
   Future<void> _init() async {
@@ -42,15 +54,40 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
       all[id] = await repo.setsForExercise(id);
     }
     final programs = await repo.programs(includeArchived: true);
+    final tests = await repo.testWorkouts();
+    final testsByExercise = <String, List<TestWorkoutRow>>{};
+    final idSet = ids.toSet();
+    for (final t in tests) {
+      if (t.mode != '1rm') continue;
+      testsByExercise.putIfAbsent(t.exerciseId, () => []).add(t);
+      idSet.add(t.exerciseId);
+    }
     if (!mounted) return;
     setState(() {
-      _exerciseIds = ids;
+      _exerciseIds = idSet.toList();
       _all = all;
       _sources = {for (final p in programs) p.id: p.name};
-      _exerciseId = ids.isEmpty ? null : ids.first;
+      _testsByExercise = testsByExercise;
+      _exerciseId = _exerciseIds.isEmpty ? null : _exerciseIds.first;
     });
     if (_exerciseId != null) await _load(_exerciseId!);
     if (mounted) setState(() => _loading = false);
+  }
+
+  /// Лучший фактический замер 1RM упражнения (Эпли от результата замера).
+  TestWorkoutRow? _bestTest(String id) {
+    final list = _testsByExercise[id];
+    if (list == null || list.isEmpty) return null;
+    TestWorkoutRow? best;
+    var bestValue = -1.0;
+    for (final t in list) {
+      final value = epley1Rm(t.resultWeight, t.resultReps);
+      if (value > bestValue) {
+        bestValue = value;
+        best = t;
+      }
+    }
+    return best;
   }
 
   Future<void> _load(String exerciseId) async {
@@ -103,6 +140,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
     final logs = _all[id] ?? const <SetLog>[];
     final heaviest = heaviestSet(logs);
     final best = bestEstimated1Rm(logs);
+    final test = _bestTest(id);
     String source(SetLog? log) => log?.programId == null
         ? ''
         : '\nИсточник: ${_sources[log!.programId] ?? log.programId}';
@@ -113,8 +151,10 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
         subtitle: Text(
           'Макс вес: ${heaviest == null ? '—' : '${_fmt(heaviest.weight)} кг × ${heaviest.reps} • ${_fmtDate(heaviest.date)}'}'
           '${source(heaviest)}\n'
-          'Лучший 1RM: ${best == null ? '—' : '${_fmt(epley1Rm(best.weight, best.reps))} кг • ${_fmtDate(best.date)}'}'
-          '${source(best)}',
+          'Лучший 1RM (расчёт): ${best == null ? '—' : '${_fmt(epley1Rm(best.weight, best.reps))} кг • ${_fmtDate(best.date)}'}'
+          '${source(best)}\n'
+          'Замер 1RM: ${test == null ? '—' : '${_fmt(epley1Rm(test.resultWeight, test.resultReps))} кг '
+              '(${_fmt(test.resultWeight)}×${test.resultReps}) • ${_fmtDate(test.date)}'}',
         ),
         onTap: () => _load(id),
       ),
@@ -125,6 +165,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
   Widget build(BuildContext context) {
     final heaviest = heaviestSet(_logs);
     final best1Rm = bestEstimated1Rm(_logs);
+    final test = _exerciseId == null ? null : _bestTest(_exerciseId!);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Личные рекорды'),
@@ -173,8 +214,10 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
                       children: [
                         _statCard('Макс вес',
                             heaviest == null ? '—' : '${_fmt(heaviest.weight)} кг'),
-                        _statCard('Лучший 1RM',
+                        _statCard('1RM (расчёт)',
                             best1Rm == null ? '—' : _fmt(epley1Rm(best1Rm.weight, best1Rm.reps))),
+                        _statCard('Замер 1RM',
+                            test == null ? '—' : _fmt(epley1Rm(test.resultWeight, test.resultReps))),
                         _statCard('Последний вес',
                             _logs.isEmpty ? '—' : '${_fmt(_logs.last.weight)} кг'),
                       ],

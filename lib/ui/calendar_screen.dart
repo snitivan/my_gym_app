@@ -23,7 +23,11 @@ DateTime _dayKey(DateTime d) => DateTime(d.year, d.month, d.day);
 /// Календарь тренировок: отметки дней, даты цикла, добавление тренировки
 /// на выбранную дату (в том числе задним числом).
 class CalendarScreen extends ConsumerStatefulWidget {
-  const CalendarScreen({super.key});
+  const CalendarScreen({super.key, this.active = true});
+
+  /// Вкладка видима: при переключении на неё данные перезагружаются
+  /// (вкладки живут в IndexedStack и иначе показывают устаревший список).
+  final bool active;
 
   @override
   ConsumerState<CalendarScreen> createState() => _CalendarScreenState();
@@ -34,6 +38,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   Map<DateTime, List<WorkoutRow>> _byDay = {};
   Map<DateTime, List<PlannedWorkoutRow>> _plansByDay = {};
   Map<String, Program> _programs = {};
+  Map<int, String> _testModeByWorkout = {};
   bool _loading = true;
   final List<TextEditingController> _dialogControllers = [];
 
@@ -261,11 +266,18 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(CalendarScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) _load();
+  }
+
   Future<void> _load() async {
     final repo = ref.read(repositoryProvider);
     final workouts = await repo.workouts();
     final programs = await repo.programs(includeArchived: true);
     final plans = await repo.allPlans();
+    final tests = await repo.testWorkouts();
     final byDay = <DateTime, List<WorkoutRow>>{};
     for (final w in workouts) {
       byDay.putIfAbsent(_dayKey(w.date), () => []).add(w);
@@ -279,8 +291,19 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       _byDay = byDay;
       _plansByDay = plansByDay;
       _programs = {for (final p in programs) p.id: p};
+      _testModeByWorkout = {
+        for (final t in tests)
+          if (t.workoutId != null) t.workoutId!: t.mode,
+      };
       _loading = false;
     });
+  }
+
+  String _testLabel(WorkoutRow w) {
+    final mode = _testModeByWorkout[w.id];
+    if (mode == '5rm') return ' • Замер 5RM';
+    if (mode == '1rm') return ' • Замер 1RM';
+    return '';
   }
 
   Future<void> _openDay(DateTime day) async {
@@ -311,6 +334,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     child: Text(
                       '${_programs[w.programId]?.name ?? w.programId}'
                       ' • неделя ${w.week} • день ${w.dayIndex + 1}'
+                      '${_testLabel(w)}'
                       ' — тап: данные тренировки',
                     ),
                   ),

@@ -19,3 +19,7 @@ final repositoryProvider = Provider<GymRepository>(
 final programsProvider = FutureProvider<List<Program>>(
   (ref) => ref.watch(repositoryProvider).programs(),
 );
+
+final templatesProvider = FutureProvider<List<Program>>(
+  (ref) => ref.watch(repositoryProvider).templates(),
+);

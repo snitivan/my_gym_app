@@ -126,9 +126,10 @@ class PlannedWorkouts extends Table {
   TextColumn get note => text().withDefault(const Constant(''))();
 }
 
-/// Фото упражнений: во время тренировки привязаны к черновику (draftKey),
-/// после завершения — к записи журнала (workoutId). Байты хранятся в БД,
-/// чтобы одинаково работать на Android и web и попадать в бэкап.
+/// Медиа упражнений (фото и видео): во время тренировки привязаны к
+/// черновику (draftKey), после завершения — к записи журнала (workoutId).
+/// Байты хранятся в БД, чтобы одинаково работать на Android и web и
+/// попадать в бэкап.
 @DataClassName('ExercisePhotoRow')
 class ExercisePhotos extends Table {
   IntColumn get id => integer().autoIncrement()();
@@ -137,6 +138,23 @@ class ExercisePhotos extends Table {
   TextColumn get exerciseId => text()();
   BlobColumn get bytes => blob()();
   DateTimeColumn get createdAt => dateTime()();
+
+  /// Тип медиа: 'photo' или 'video'.
+  TextColumn get kind => text().withDefault(const Constant('photo'))();
+}
+
+/// Шаблоны разовых тренировок: структура однодневной программы,
+/// запускается как разовая тренировка, редактируется и удаляется.
+@DataClassName('WorkoutTemplateRow')
+class WorkoutTemplates extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get structureJson => text()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
 }
 
 /// Черновик незавершённой тренировки: автосохранение состояния, чтобы
@@ -167,6 +185,7 @@ class WorkoutDrafts extends Table {
   PlannedWorkouts,
   ExercisePhotos,
   WorkoutDrafts,
+  WorkoutTemplates,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase()
@@ -185,7 +204,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -220,6 +239,13 @@ class AppDatabase extends _$AppDatabase {
           // из v6 таблица создаётся сразу с mode; колонка нужна только v7→v8
           if (from == 7) {
             await m.addColumn(testWorkouts, testWorkouts.mode);
+          }
+          if (from < 9) {
+            await m.createTable(workoutTemplates);
+          }
+          // из v6 фото создаются сразу с kind; колонка нужна только v6–v8
+          if (from >= 6 && from < 9) {
+            await m.addColumn(exercisePhotos, exercisePhotos.kind);
           }
         },
       );

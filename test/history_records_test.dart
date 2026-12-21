@@ -15,6 +15,10 @@ void main() {
     await GymRepository(db).setSetting('weightIncrement', '1');
     addTearDown(db.close);
     final repo = GymRepository(db);
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final program = Program(
       id: 'hist-test',
       name: 'Этап 1 история',
@@ -72,7 +76,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.textContaining('Макс вес: 85 кг'), findsOneWidget);
-    expect(find.textContaining('Лучший 1RM:'), findsNWidgets(2));
+    expect(find.textContaining('Лучший 1RM (расчёт):'), findsNWidgets(2));
     await tester.tap(find.byTooltip('Калькулятор и замеры'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -86,7 +90,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Этап 1 история'), findsOneWidget);
-    await tester.tap(find.byTooltip('Удалить программу'));
+    final deleteFinder = find.byTooltip('Удалить программу');
+    await tester.scrollUntilVisible(deleteFinder, 100,
+        scrollable: find.byType(Scrollable).first);
+    await tester.tap(deleteFinder);
     await tester.pump();
     await tester.tap(find.text('Удалить'));
     await tester.pump();
